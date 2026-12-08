@@ -80,23 +80,49 @@ function fileToBase64(file) {
   });
 }
 
+// Reconnaît le type de fichier par son contenu (sur téléphone, le nom n'a parfois pas d'extension).
+async function sniff(f) {
+  const b = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+  const s = String.fromCharCode(...b);
+  if (s.startsWith("%PDF")) return "pdf";
+  if (s.startsWith("PK")) return "docx";
+  if (b[0] === 0xd0 && b[1] === 0xcf) return "doc";
+  if (b[0] === 0xff && b[1] === 0xd8) return "image";
+  if (s.startsWith("\x89PNG") || s.slice(1, 4) === "PNG") return "image";
+  if (s.slice(4, 8) === "ftyp" || s.startsWith("RIFF")) return "image";
+  if ((f.type || "").startsWith("image/")) return "image";
+  if (f.type === "application/pdf") return "pdf";
+  return "text";
+}
+
 async function onCvFile(e) {
   const f = e.target.files[0];
   cvFile = null;
   $("cv-file-info").textContent = "";
   if (!f) return;
-  const name = f.name.toLowerCase();
+  // Efface un éventuel texte illisible laissé par un essai précédent.
+  if (/\uFFFD/.test($("cv-text").value)) $("cv-text").value = "";
   try {
-    if (name.endsWith(".pdf")) {
+    const kind = await sniff(f);
+    if (kind === "pdf") {
       cvFile = { mime: "application/pdf", base64: await fileToBase64(f), name: f.name };
       $("cv-file-info").textContent = `PDF chargé : ${f.name}. Il sera lu directement par l'IA.`;
-    } else if (name.endsWith(".docx")) {
+    } else if (kind === "image") {
+      const mime = (f.type || "").startsWith("image/") ? f.type : "image/jpeg";
+      cvFile = { mime, base64: await fileToBase64(f), name: f.name };
+      $("cv-file-info").textContent = `Photo du CV chargée : ${f.name}. Elle sera lue par l'IA (vérifie qu'elle est nette).`;
+    } else if (kind === "docx") {
       if (!window.mammoth) throw new Error("lecteur Word pas encore chargé, réessaie dans 2 secondes");
       const out = await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
       $("cv-text").value = out.value.trim();
       $("cv-file-info").textContent = `Word lu : ${f.name}. Vérifie le texte ci-dessous.`;
+    } else if (kind === "doc") {
+      throw new Error("ancien format Word (.doc). Ouvre-le et enregistre-le en PDF ou en .docx, puis recommence.");
     } else {
-      $("cv-text").value = (await f.text()).trim();
+      const t = (await f.text()).trim();
+      const bad = (t.match(/\uFFFD/g) || []).length;
+      if (bad > 5) throw new Error("ce fichier n'est pas lisible comme texte. Utilise un PDF, un Word (.docx) ou une photo du CV.");
+      $("cv-text").value = t;
       $("cv-file-info").textContent = `Texte lu : ${f.name}.`;
     }
   } catch (err) {
@@ -178,7 +204,7 @@ function buildRequest() {
   const lang = $("cv-lang").value;
   const parts = [{ text: RULES.replace("LANGUE_CV", lang) }];
   if (cvFile) {
-    parts.push({ text: "CV actuel de la personne (PDF joint) :" });
+    parts.push({ text: "CV actuel de la personne (fichier joint) :" });
     parts.push({ inline_data: { mime_type: cvFile.mime, data: cvFile.base64 } });
   }
   if (cvText) parts.push({ text: `CV actuel de la personne (texte) :\n${cvText}` });
