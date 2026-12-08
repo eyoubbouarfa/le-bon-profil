@@ -31,6 +31,12 @@ button:disabled { opacity:.5; cursor:wait; }
 details { margin-top:8px; }
 summary { cursor:pointer; color:var(--accent); }
 
+.intro { border-color:#1f4e8c55; }
+.how { list-style:none; padding:0; margin:6px 0 10px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.how li { display:flex; gap:10px; align-items:flex-start; background:#f4f6f9; border-radius:8px; padding:10px; }
+.how .n { flex:none; width:32px; height:32px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; }
+@media (max-width:600px) { .how { grid-template-columns:1fr; } }
+
 /* CV */
 .cv { background:#fff; max-width:210mm; margin:12px auto; padding:16mm 15mm; border:1px solid var(--line); font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size:10.5pt; color:#111; outline:none; }
 .cv h1 { font-size:20pt; margin:0; color:var(--accent); }

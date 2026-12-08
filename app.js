@@ -15,7 +15,6 @@ function loadSettings() {
   $("gemini-key").value = store.get("gemini_key");
   const saved = store.get("gemini_model");
   if (saved) setModelOptions([saved], saved);
-  if (!store.get("gemini_key")) $("settings").hidden = false;
 }
 
 function setModelOptions(ids, selected) {
@@ -392,6 +391,10 @@ document.addEventListener("paste", (e) => {
   if (item) { e.preventDefault(); setTargetImage(item.getAsFile()); }
 });
 $("btn-generate").onclick = generate;
+$("btn-start").onclick = () => {
+  if (!store.get("gemini_key")) { $("settings").hidden = false; $("settings").scrollIntoView({ behavior: "smooth" }); }
+  else $("step1").scrollIntoView({ behavior: "smooth" });
+};
 $("btn-pdf").onclick = () => window.print();
 $("btn-docx").onclick = exportDocx;
 loadSettings();

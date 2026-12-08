@@ -21,6 +21,18 @@
 </header>
 
 <main class="no-print">
+  <!-- Accueil : comment ça marche -->
+  <section id="intro" class="card intro">
+    <h2>Comment ça marche</h2>
+    <ol class="how">
+      <li><span class="n">1</span><div><b>Fournis ton CV</b><br><span class="hint">PDF, Word ou texte collé.</span></div></li>
+      <li><span class="n">2</span><div><b>Fournis l'annonce</b><br><span class="hint">Par lien web, par capture d'écran, ou simplement un titre d'emploi.</span></div></li>
+      <li><span class="n">3</span><div><b>Récupère ton CV ajusté</b><br><span class="hint">Prêt à déposer, en PDF ou en Word.</span></div></li>
+    </ol>
+    <p class="hint">Mêmes entreprises, mêmes dates, mêmes faits : seuls les intitulés et la mise en avant changent, pour que tout reste défendable en entretien.</p>
+    <button id="btn-start" type="button" class="primary">Commencer</button>
+  </section>
+
   <!-- Réglages -->
   <section id="settings" class="card" hidden>
     <h2>Réglages IA (Gemini)</h2>
@@ -41,7 +53,7 @@
 
   <!-- Étape 1 : CV -->
   <section class="card">
-    <h2>1. Ton CV actuel</h2>
+    <h2 id="step1">1. Fournis ton CV</h2>
     <p class="hint">PDF, Word (.docx) ou texte collé. Il doit être exact : l'appli ne réécrit qu'à partir de ce qui s'y trouve.</p>
     <input id="cv-file" type="file" accept=".pdf,.docx,.txt,application/pdf">
     <p id="cv-file-info" class="hint"></p>
@@ -55,7 +67,7 @@
 
   <!-- Étape 2 : cible -->
   <section class="card">
-    <h2>2. Le poste visé</h2>
+    <h2>2. Fournis l'annonce</h2>
     <div class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="title">Titre de poste</button>
       <button type="button" class="tab" data-tab="text">Annonce (texte)</button>
@@ -91,7 +103,7 @@
 <!-- Résultat -->
 <section id="result" hidden>
   <div class="card no-print">
-    <h2>3. Ton CV prêt à déposer</h2>
+    <h2>3. Récupère ton CV ajusté</h2>
     <p class="hint">Tu peux cliquer dans le CV pour corriger un mot. Relis tout avant d'envoyer.</p>
     <div class="row">
       <button id="btn-pdf" type="button" class="primary">Télécharger en PDF</button>
