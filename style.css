@@ -1,0 +1,68 @@
+:root { --ink:#1d2430; --muted:#5b6575; --line:#dde2ea; --bg:#f4f6f9; --accent:#1f4e8c; --ok:#1e7b46; --mid:#b26b00; --bad:#b3261e; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); line-height:1.45; }
+.top { background:var(--accent); color:#fff; padding:16px; position:relative; }
+.top h1 { margin:0; font-size:1.4rem; }
+.top p { margin:4px 0 0; opacity:.9; font-size:.95rem; padding-right:120px; }
+.top .ghost { position:absolute; top:14px; right:14px; color:#fff; border-color:#ffffff88; }
+main, #result, footer { max-width:860px; margin:0 auto; padding:12px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+.card h2 { margin:0 0 8px; font-size:1.1rem; }
+label { display:block; margin:8px 0; font-weight:600; font-size:.95rem; }
+label.inline { display:flex; gap:8px; align-items:center; }
+input[type=text], input[type=url], input[type=password], textarea, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; margin-top:4px; background:#fff; }
+label.inline select { width:auto; margin:0; }
+textarea { resize:vertical; }
+button { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid var(--accent); background:#fff; color:var(--accent); cursor:pointer; }
+button.primary { background:var(--accent); color:#fff; }
+button.ghost { background:transparent; }
+button:disabled { opacity:.5; cursor:wait; }
+.hint { color:var(--muted); font-size:.85rem; margin:6px 0; }
+.hint.warn { color:var(--bad); }
+.row { display:flex; gap:10px; flex-wrap:wrap; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.tab { padding:6px 10px; font-size:.9rem; }
+.tab.active { background:var(--accent); color:#fff; }
+#target-image-preview { max-width:100%; max-height:260px; margin-top:8px; border:1px solid var(--line); }
+.actions { text-align:center; }
+.actions .primary { font-size:1.05rem; padding:12px 22px; }
+.status { margin:10px 0 0; color:var(--muted); }
+.status.error { color:var(--bad); white-space:pre-wrap; text-align:left; }
+details { margin-top:8px; }
+summary { cursor:pointer; color:var(--accent); }
+
+/* CV */
+.cv { background:#fff; max-width:210mm; margin:12px auto; padding:16mm 15mm; border:1px solid var(--line); font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size:10.5pt; color:#111; outline:none; }
+.cv h1 { font-size:20pt; margin:0; color:var(--accent); }
+.cv .cv-title { font-size:13pt; font-weight:600; margin:2px 0 4px; }
+.cv .cv-contact { color:#444; font-size:9.5pt; margin:0 0 8px; }
+.cv .cv-summary { margin:6px 0 4px; }
+.cv h2 { font-size:11.5pt; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); border-bottom:1.5px solid var(--accent); padding-bottom:2px; margin:14px 0 6px; }
+.cv .exp { margin:0 0 8px; break-inside:avoid; }
+.cv .exp-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.cv .exp-role { font-weight:700; }
+.cv .exp-company { font-weight:600; color:#333; }
+.cv .exp-dates { color:#555; white-space:nowrap; }
+.cv ul { margin:3px 0 0 18px; padding:0; }
+.cv li { margin:1px 0; }
+.cv p { margin:2px 0; }
+
+/* Rapport */
+#report h3 { margin:14px 0 6px; font-size:1rem; }
+.chg { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0; }
+.badge { display:inline-block; font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:10px; color:#fff; margin-left:6px; }
+.b-faible { background:var(--ok); } .b-moyen { background:var(--mid); } .b-fort { background:var(--bad); }
+.small { font-size:.85rem; color:var(--muted); }
+#report ul { padding-left:18px; }
+
+@media (max-width:600px) {
+  .cv { padding:8mm 6mm; font-size:10pt; }
+  .top p { padding-right:0; margin-top:36px; }
+}
+@media print {
+  @page { size:A4; margin:12mm; }
+  body { background:#fff; }
+  .no-print, .top, footer { display:none !important; }
+  #result { padding:0; max-width:none; }
+  .cv { border:none; margin:0; padding:0; max-width:none; }
+}

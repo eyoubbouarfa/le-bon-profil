@@ -1,0 +1,400 @@
+// Le bon profil — tout tourne dans le navigateur. Aucun serveur, aucun CV stocké.
+// Moteur IA : Gemini (offre gratuite). Pour ajouter un autre moteur plus tard,
+// écrire une fonction callXxx(prompt, inputs) qui renvoie { text, sources } et l'ajouter dans ENGINES.
+
+const $ = (id) => document.getElementById(id);
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+// ---------- Réglages (gardés dans le navigateur) ----------
+const store = {
+  get: (k) => localStorage.getItem("lbp_" + k) || "",
+  set: (k, v) => localStorage.setItem("lbp_" + k, v),
+};
+
+function loadSettings() {
+  $("gemini-key").value = store.get("gemini_key");
+  const saved = store.get("gemini_model");
+  if (saved) setModelOptions([saved], saved);
+  if (!store.get("gemini_key")) $("settings").hidden = false;
+}
+
+function setModelOptions(ids, selected) {
+  const sel = $("gemini-model");
+  sel.innerHTML = "";
+  ids.forEach((id) => {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = id;
+    if (id === selected) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+// Classe les modèles : Flash récent d'abord (bon équilibre qualité / quota gratuit).
+function rankModel(id) {
+  const v = parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
+  let score = v * 10;
+  if (/flash/.test(id) && !/lite/.test(id)) score += 5;
+  if (/lite/.test(id)) score += 2;
+  if (/preview|exp/.test(id)) score -= 3;
+  if (/latest/.test(id)) score += 1;
+  return score;
+}
+
+async function loadModels() {
+  const key = $("gemini-key").value.trim();
+  if (!key) { alert("Colle d'abord ta clé Gemini."); return; }
+  $("btn-load-models").disabled = true;
+  try {
+    const r = await fetch(`${GEMINI_BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data?.error?.message || r.status);
+    const ids = (data.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m) => m.name.replace("models/", ""))
+      .filter((id) => /^gemini-/.test(id) && !/(tts|image|embed|live|audio|robotics|computer)/.test(id))
+      .sort((a, b) => rankModel(b) - rankModel(a));
+    if (!ids.length) throw new Error("aucun modèle trouvé");
+    setModelOptions(ids, store.get("gemini_model") && ids.includes(store.get("gemini_model")) ? store.get("gemini_model") : ids[0]);
+  } catch (e) {
+    alert("Impossible de lister les modèles : " + e.message + "\nVérifie la clé.");
+  } finally {
+    $("btn-load-models").disabled = false;
+  }
+}
+
+function saveSettings() {
+  store.set("gemini_key", $("gemini-key").value.trim());
+  store.set("gemini_model", $("gemini-model").value);
+  $("settings").hidden = true;
+}
+
+// ---------- Lecture des fichiers ----------
+let cvFile = null;      // { mime, base64, name } pour un PDF
+let targetImage = null; // { mime, base64 }
+
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+async function onCvFile(e) {
+  const f = e.target.files[0];
+  cvFile = null;
+  $("cv-file-info").textContent = "";
+  if (!f) return;
+  const name = f.name.toLowerCase();
+  try {
+    if (name.endsWith(".pdf")) {
+      cvFile = { mime: "application/pdf", base64: await fileToBase64(f), name: f.name };
+      $("cv-file-info").textContent = `PDF chargé : ${f.name}. Il sera lu directement par l'IA.`;
+    } else if (name.endsWith(".docx")) {
+      if (!window.mammoth) throw new Error("lecteur Word pas encore chargé, réessaie dans 2 secondes");
+      const out = await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+      $("cv-text").value = out.value.trim();
+      $("cv-file-info").textContent = `Word lu : ${f.name}. Vérifie le texte ci-dessous.`;
+    } else {
+      $("cv-text").value = (await f.text()).trim();
+      $("cv-file-info").textContent = `Texte lu : ${f.name}.`;
+    }
+  } catch (err) {
+    $("cv-file-info").textContent = "Lecture impossible : " + err.message;
+  }
+}
+
+async function setTargetImage(file) {
+  targetImage = { mime: file.type || "image/png", base64: await fileToBase64(file) };
+  const img = $("target-image-preview");
+  img.src = URL.createObjectURL(file);
+  img.hidden = false;
+  selectTab("image");
+}
+
+// ---------- Onglets cible ----------
+let currentTab = "title";
+function selectTab(name) {
+  currentTab = name;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+  document.querySelectorAll(".tabpane").forEach((p) => (p.hidden = p.dataset.pane !== name));
+}
+
+// ---------- Consignes données à l'IA ----------
+const RULES = `Tu es un consultant en recrutement français expérimenté. Tu réécris un CV RÉEL pour qu'il corresponde au mieux à un poste visé, sans jamais mentir.
+
+RÈGLES NON NÉGOCIABLES (vérité et défendabilité) :
+1. Garde exactement les mêmes entreprises, lieux, dates, diplômes, établissements et années. N'en ajoute aucun, n'en supprime aucun lié à l'emploi (tu peux seulement regrouper ou raccourcir les expériences très anciennes ou sans rapport).
+2. Chaque mission que tu écris doit venir d'un fait présent dans le CV ou dans les précisions de la personne. Tu peux reformuler, regrouper, réordonner, mettre en avant, employer le vocabulaire de l'annonce. Tu n'inventes jamais une tâche, un outil, un logiciel, une certification, un chiffre, un budget, une taille d'équipe ou une responsabilité.
+3. Intitulé de poste : propose pour chaque expérience un intitulé qui décrit fidèlement le travail réellement fait ET qui est un intitulé réellement employé dans cette entreprise (vérifie par recherche web : page carrières, offres d'emploi de l'entreprise, profils publics) ou, à défaut, l'intitulé standard du métier (référentiel ROME de France Travail). Ne monte jamais le niveau hiérarchique (pas de « responsable » ou « manager » si la personne n'encadrait pas ou ne portait pas la responsabilité), ne change jamais de fonction.
+4. Rien ne doit être formulé pour brouiller une prise de références : un ancien employeur appelé au téléphone doit reconnaître le poste et les missions. Si tu modifies l'intitulé, garde l'intitulé officiel visible quand l'écart est moyen ou fort, sous la forme « Intitulé proposé (intitulé officiel : X) ».
+5. Si le poste visé demande quelque chose que la personne n'a pas, ne le comble pas : signale-le dans "manques".
+6. Pour chaque changement d'intitulé, évalue l'écart : "faible" (synonyme, même poste), "moyen" (même poste, angle différent à expliquer), "fort" (à éviter ou à défendre sérieusement).
+
+MÉTHODE :
+A. Comprends le poste visé. Si c'est un simple titre, cherche sur le web plusieurs annonces récentes en France pour ce titre et relève les missions, compétences et mots-clés qui reviennent. Si c'est une annonce (texte, lien ou image), lis-la puis compare avec des annonces proches pour repérer le vocabulaire attendu.
+B. Pour chaque entreprise du CV, cherche les intitulés de postes qui y existent réellement et qui sont proches du travail fait par la personne.
+C. Réécris le CV complet : titre du CV aligné sur le poste visé, accroche courte (3 lignes max) vraie, expériences avec missions orientées vers le poste visé (verbes d'action, résultats seulement s'ils figurent dans le CV), compétences triées par pertinence, formation, langues.
+D. Prépare la personne à défendre chaque changement en entretien.
+
+FORMAT DE RÉPONSE : réponds UNIQUEMENT par un bloc \`\`\`json contenant cet objet, sans texte autour :
+{
+  "nom": "",
+  "titre_cv": "",
+  "contact": ["téléphone", "email", "ville", "lien éventuel"],
+  "accroche": "",
+  "experiences": [
+    {
+      "entreprise": "", "lieu": "", "dates": "",
+      "intitule_original": "",
+      "intitule_cv": "intitulé tel qu'il doit apparaître sur le CV",
+      "ecart": "faible|moyen|fort",
+      "justification": "pourquoi cet intitulé est vrai et où il est utilisé dans l'entreprise",
+      "missions": ["", ""]
+    }
+  ],
+  "competences": [""],
+  "formation": [{ "diplome": "", "etablissement": "", "dates": "" }],
+  "langues": [""],
+  "autres": [""],
+  "poste_vise": { "intitule": "", "mots_cles": [""], "resume": "ce que le recruteur cherche, en 2 phrases" },
+  "manques": ["ce que l'annonce demande et que le CV ne montre pas"],
+  "entretien": [{ "question": "question probable sur un changement", "reponse": "comment répondre honnêtement" }]
+}
+Laisse un champ vide ("" ou []) plutôt que d'inventer. Écris le CV en LANGUE_CV.`;
+
+function buildRequest() {
+  const cvText = $("cv-text").value.trim();
+  const extra = $("cv-extra").value.trim();
+  if (!cvFile && !cvText) throw new Error("Ajoute ton CV (fichier ou texte).");
+
+  let target = "";
+  if (currentTab === "title") target = $("target-title").value.trim() && `Poste visé (simple titre) : ${$("target-title").value.trim()}`;
+  if (currentTab === "text") target = $("target-text").value.trim() && `Annonce visée :\n${$("target-text").value.trim()}`;
+  if (currentTab === "link") target = $("target-link").value.trim() && `Annonce visée à lire à cette adresse : ${$("target-link").value.trim()}`;
+  if (currentTab === "image") target = targetImage ? "Annonce visée : voir la capture d'écran jointe." : "";
+  if (!target) throw new Error("Indique le poste visé (titre, annonce, lien ou capture).");
+
+  const lang = $("cv-lang").value;
+  const parts = [{ text: RULES.replace("LANGUE_CV", lang) }];
+  if (cvFile) {
+    parts.push({ text: "CV actuel de la personne (PDF joint) :" });
+    parts.push({ inline_data: { mime_type: cvFile.mime, data: cvFile.base64 } });
+  }
+  if (cvText) parts.push({ text: `CV actuel de la personne (texte) :\n${cvText}` });
+  if (extra) parts.push({ text: `Précisions vraies données par la personne :\n${extra}` });
+  parts.push({ text: target });
+  if (currentTab === "image" && targetImage) parts.push({ inline_data: { mime_type: targetImage.mime, data: targetImage.base64 } });
+  return parts;
+}
+
+// ---------- Moteur Gemini ----------
+async function callGemini(parts) {
+  const key = store.get("gemini_key");
+  const model = store.get("gemini_model");
+  if (!key || !model) throw new Error("Ouvre « Réglages IA », colle ta clé Gemini, charge les modèles et enregistre.");
+
+  const send = async (tools) => {
+    const r = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ role: "user", parts }], tools }),
+    });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  };
+
+  // Recherche Google + lecture de lien. Si le modèle refuse la combinaison, on réessaie avec la recherche seule.
+  let res = await send([{ google_search: {} }, { url_context: {} }]);
+  if (!res.ok && res.status === 400) res = await send([{ google_search: {} }]);
+  if (!res.ok) {
+    const msg = res.data?.error?.message || `erreur ${res.status}`;
+    if (res.status === 429) throw new Error("Quota gratuit Gemini atteint pour le moment. Réessaie plus tard (le quota se recharge chaque jour) ou choisis un autre modèle dans Réglages.\n\nDétail : " + msg);
+    throw new Error("Gemini a répondu : " + msg);
+  }
+  const cand = res.data.candidates?.[0];
+  const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+  if (!text) throw new Error("Réponse vide de Gemini (raison : " + (cand?.finishReason || "inconnue") + "). Réessaie.");
+  const sources = (cand?.groundingMetadata?.groundingChunks || [])
+    .map((c) => c.web).filter(Boolean)
+    .map((w) => ({ url: w.uri, title: w.title || w.uri }));
+  return { text, sources };
+}
+
+const ENGINES = { gemini: callGemini };
+
+// ---------- Lecture de la réponse ----------
+function parseJson(text) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  let raw = fenced ? fenced[1] : text;
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a < 0 || b < 0) throw new Error("La réponse de l'IA n'est pas au bon format. Relance la génération.");
+  raw = raw.slice(a, b + 1);
+  try { return JSON.parse(raw); }
+  catch { return JSON.parse(raw.replace(/,\s*([}\]])/g, "$1")); }
+}
+
+// ---------- Affichage du CV ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const arr = (x) => (Array.isArray(x) ? x.filter((v) => v && String(v).trim()) : []);
+
+function renderCv(cv) {
+  let h = `<h1>${esc(cv.nom)}</h1>`;
+  if (cv.titre_cv) h += `<p class="cv-title">${esc(cv.titre_cv)}</p>`;
+  if (arr(cv.contact).length) h += `<p class="cv-contact">${arr(cv.contact).map(esc).join(" · ")}</p>`;
+  if (cv.accroche) h += `<p class="cv-summary">${esc(cv.accroche)}</p>`;
+
+  const exps = (cv.experiences || []).filter((e) => e.entreprise || e.intitule_cv);
+  if (exps.length) {
+    h += `<h2>Expériences professionnelles</h2>`;
+    for (const e of exps) {
+      const place = [e.entreprise, e.lieu].filter(Boolean).map(esc).join(", ");
+      h += `<div class="exp"><div class="exp-head"><span><span class="exp-role">${esc(e.intitule_cv || e.intitule_original)}</span>${place ? ` · <span class="exp-company">${place}</span>` : ""}</span><span class="exp-dates">${esc(e.dates)}</span></div>`;
+      if (arr(e.missions).length) h += `<ul>${arr(e.missions).map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
+      h += `</div>`;
+    }
+  }
+  if (arr(cv.competences).length) h += `<h2>Compétences</h2><p>${arr(cv.competences).map(esc).join(" · ")}</p>`;
+  const forms = (cv.formation || []).filter((f) => f.diplome);
+  if (forms.length) {
+    h += `<h2>Formation</h2>`;
+    for (const f of forms) h += `<div class="exp"><div class="exp-head"><span><span class="exp-role">${esc(f.diplome)}</span>${f.etablissement ? ` · <span class="exp-company">${esc(f.etablissement)}</span>` : ""}</span><span class="exp-dates">${esc(f.dates)}</span></div></div>`;
+  }
+  if (arr(cv.langues).length) h += `<h2>Langues</h2><p>${arr(cv.langues).map(esc).join(" · ")}</p>`;
+  if (arr(cv.autres).length) h += `<h2>Centres d'intérêt et divers</h2><p>${arr(cv.autres).map(esc).join(" · ")}</p>`;
+  $("cv").innerHTML = h;
+}
+
+function renderReport(cv, sources) {
+  let h = `<h2>À vérifier avant d'envoyer</h2>`;
+  const pv = cv.poste_vise || {};
+  if (pv.intitule || pv.resume) h += `<p><b>Poste visé compris comme :</b> ${esc(pv.intitule)}. ${esc(pv.resume)}</p>`;
+  if (arr(pv.mots_cles).length) h += `<p class="small"><b>Mots-clés repris :</b> ${arr(pv.mots_cles).map(esc).join(", ")}</p>`;
+
+  h += `<h3>Changements d'intitulé</h3>`;
+  for (const e of cv.experiences || []) {
+    const ec = ["faible", "moyen", "fort"].includes(e.ecart) ? e.ecart : "moyen";
+    h += `<div class="chg"><b>${esc(e.entreprise)}</b> <span class="small">${esc(e.dates)}</span><span class="badge b-${ec}">écart ${ec}</span><br>
+      <span class="small">Avant :</span> ${esc(e.intitule_original)}<br>
+      <span class="small">Sur le CV :</span> ${esc(e.intitule_cv)}<br>
+      <span class="small">${esc(e.justification)}</span></div>`;
+  }
+  if ((cv.experiences || []).some((e) => e.ecart === "fort"))
+    h += `<p class="hint warn">Au moins un écart est « fort » : un ancien employeur pourrait ne pas reconnaître le poste. Reprends l'intitulé officiel pour celui-là.</p>`;
+
+  if (arr(cv.manques).length) h += `<h3>Ce que l'annonce demande et que ton CV ne montre pas</h3><ul>${arr(cv.manques).map((m) => `<li>${esc(m)}</li>`).join("")}</ul><p class="small">Si c'est faux et que tu as cette compétence, ajoute-la dans « précisions vraies » et relance.</p>`;
+
+  const qa = (cv.entretien || []).filter((q) => q.question);
+  if (qa.length) h += `<h3>Préparer l'entretien</h3>` + qa.map((q) => `<p><b>${esc(q.question)}</b><br>${esc(q.reponse)}</p>`).join("");
+
+  const uniq = [...new Map(sources.map((s) => [s.url, s])).values()].slice(0, 15);
+  if (uniq.length) h += `<h3>Sources consultées par l'IA</h3><ul>${uniq.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join("")}</ul>`;
+  $("report").innerHTML = h;
+}
+
+// ---------- Génération ----------
+async function generate() {
+  const status = $("status");
+  status.className = "status";
+  let parts;
+  try { parts = buildRequest(); }
+  catch (e) { status.className = "status error"; status.textContent = e.message; return; }
+
+  $("btn-generate").disabled = true;
+  status.textContent = "Recherche web et réécriture en cours… (30 secondes à 2 minutes)";
+  try {
+    const { text, sources } = await ENGINES.gemini(parts);
+    const cv = parseJson(text);
+    renderCv(cv);
+    renderReport(cv, sources);
+    $("result").hidden = false;
+    status.textContent = "CV prêt. Relis-le plus bas.";
+    $("result").scrollIntoView({ behavior: "smooth" });
+  } catch (e) {
+    status.className = "status error";
+    status.textContent = e.message;
+  } finally {
+    $("btn-generate").disabled = false;
+  }
+}
+
+function loadScriptGlobal(src, name) {
+  if (window[name]) return Promise.resolve(window[name]);
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => res(window[name]);
+    s.onerror = () => rej(new Error("chargement de " + src + " impossible"));
+    document.head.appendChild(s);
+  });
+}
+
+// ---------- Export Word (lit le CV affiché, donc garde tes corrections) ----------
+async function exportDocx() {
+  const btn = $("btn-docx");
+  btn.disabled = true;
+  try {
+    const D = await loadScriptGlobal("lib/docx.iife.js", "docx");
+    const { Document, Packer, Paragraph, TextRun, TabStopType, BorderStyle } = D;
+    const blue = "1F4E8C";
+    const kids = [];
+    const RIGHT = 9638; // largeur utile A4 en twips (marges 1,7 cm)
+    const headLine = (el) => {
+      const role = el.querySelector(".exp-role")?.innerText.trim() || "";
+      const comp = el.querySelector(".exp-company")?.innerText.trim() || "";
+      const dates = el.querySelector(".exp-dates")?.innerText.trim() || "";
+      const runs = [new TextRun({ text: role, bold: true })];
+      if (comp) runs.push(new TextRun({ text: " · " + comp, bold: true, color: "333333" }));
+      if (dates) runs.push(new TextRun({ text: "\t" + dates, color: "555555" }));
+      return new Paragraph({ children: runs, tabStops: [{ type: TabStopType.RIGHT, position: RIGHT }], spacing: { before: 100, after: 20 }, keepNext: true });
+    };
+    for (const el of $("cv").children) {
+      const tag = el.tagName;
+      if (tag === "H1") kids.push(new Paragraph({ children: [new TextRun({ text: el.innerText.trim(), bold: true, size: 40, color: blue })] }));
+      else if (tag === "H2") kids.push(new Paragraph({ children: [new TextRun({ text: el.innerText.trim().toUpperCase(), bold: true, size: 23, color: blue })], spacing: { before: 240, after: 80 }, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: blue, space: 1 } }, keepNext: true }));
+      else if (el.classList.contains("exp")) {
+        kids.push(headLine(el));
+        el.querySelectorAll("li").forEach((li) => kids.push(new Paragraph({ text: li.innerText.trim(), bullet: { level: 0 }, spacing: { after: 0 } })));
+      } else if (tag === "P") {
+        const opts = { spacing: { after: 60 } };
+        if (el.classList.contains("cv-title")) kids.push(new Paragraph({ ...opts, children: [new TextRun({ text: el.innerText.trim(), bold: true, size: 26 })] }));
+        else if (el.classList.contains("cv-contact")) kids.push(new Paragraph({ ...opts, children: [new TextRun({ text: el.innerText.trim(), size: 19, color: "444444" })] }));
+        else kids.push(new Paragraph({ ...opts, text: el.innerText.trim() }));
+      } else if (el.innerText.trim()) kids.push(new Paragraph({ text: el.innerText.trim() }));
+    }
+    const doc = new Document({
+      styles: { default: { document: { run: { font: "Calibri", size: 21 } } } },
+      sections: [{ properties: { page: { margin: { top: 850, bottom: 850, left: 964, right: 964 } } }, children: kids }],
+    });
+    const blob = await Packer.toBlob(doc);
+    const name = ($("cv").querySelector("h1")?.innerText.trim() || "CV").replace(/[^\p{L}\p{N}]+/gu, "_");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `CV_${name}.docx`;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) {
+    alert("Export Word impossible : " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- Branchements ----------
+$("btn-settings").onclick = () => ($("settings").hidden = !$("settings").hidden);
+$("btn-load-models").onclick = loadModels;
+$("btn-save-settings").onclick = saveSettings;
+$("cv-file").onchange = onCvFile;
+$("target-image").onchange = (e) => e.target.files[0] && setTargetImage(e.target.files[0]);
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => selectTab(t.dataset.tab)));
+document.addEventListener("paste", (e) => {
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+  if (item) { e.preventDefault(); setTargetImage(item.getAsFile()); }
+});
+$("btn-generate").onclick = generate;
+$("btn-pdf").onclick = () => window.print();
+$("btn-docx").onclick = exportDocx;
+loadSettings();
+
+// Pour les tests : affiche un CV sans appeler l'IA.
+window.__lbp = { renderCv, renderReport, parseJson, exportDocx };

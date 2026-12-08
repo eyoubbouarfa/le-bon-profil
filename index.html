@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le bon profil</title>
+<link rel="stylesheet" href="style.css">
+<script src="lib/mammoth.browser.min.js" defer></script>
+</head>
+<body>
+<header class="top no-print">
+  <h1>Le bon profil</h1>
+  <p>Ton CV réel, réécrit pour le poste visé. Mêmes entreprises, mêmes dates, mêmes faits.</p>
+  <button id="btn-settings" class="ghost" type="button">⚙ Réglages IA</button>
+</header>
+
+<main class="no-print">
+  <!-- Réglages -->
+  <section id="settings" class="card" hidden>
+    <h2>Réglages IA (Gemini)</h2>
+    <div id="gemini-box">
+      <label>Clé API Gemini
+        <input id="gemini-key" type="password" autocomplete="off" placeholder="AIza...">
+      </label>
+      <label>Modèle Gemini
+        <select id="gemini-model"><option value="">Charge la liste avec ta clé</option></select>
+      </label>
+      <button id="btn-load-models" type="button" class="ghost">Charger les modèles disponibles</button>
+      <p class="hint">Clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. En offre gratuite, Google peut réutiliser ce que tu envoies (donc ton CV) pour améliorer ses modèles. Quota limité par jour.</p>
+    </div>
+
+    <p class="hint">La clé reste dans ce navigateur (stockage local). Elle n'est envoyée qu'à Google. Aucun CV n'est enregistré.</p>
+    <button id="btn-save-settings" type="button">Enregistrer</button>
+  </section>
+
+  <!-- Étape 1 : CV -->
+  <section class="card">
+    <h2>1. Ton CV actuel</h2>
+    <p class="hint">PDF, Word (.docx) ou texte collé. Il doit être exact : l'appli ne réécrit qu'à partir de ce qui s'y trouve.</p>
+    <input id="cv-file" type="file" accept=".pdf,.docx,.txt,application/pdf">
+    <p id="cv-file-info" class="hint"></p>
+    <textarea id="cv-text" rows="6" placeholder="…ou colle le texte de ton CV ici"></textarea>
+    <details>
+      <summary>Ajouter des précisions vraies non écrites sur le CV (facultatif)</summary>
+      <textarea id="cv-extra" rows="4" placeholder="Ex : chez Michelin, j'ai aussi formé 12 techniciens au contrôle des pneus. Outils : SAP, Excel avancé."></textarea>
+      <p class="hint">Tout ce que tu mets ici sera traité comme vrai. N'écris que ce que tu peux défendre.</p>
+    </details>
+  </section>
+
+  <!-- Étape 2 : cible -->
+  <section class="card">
+    <h2>2. Le poste visé</h2>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="title">Titre de poste</button>
+      <button type="button" class="tab" data-tab="text">Annonce (texte)</button>
+      <button type="button" class="tab" data-tab="link">Lien</button>
+      <button type="button" class="tab" data-tab="image">Capture d'écran</button>
+    </div>
+    <div class="tabpane" data-pane="title">
+      <input id="target-title" type="text" placeholder="Ex : Responsable méthodes industrialisation">
+    </div>
+    <div class="tabpane" data-pane="text" hidden>
+      <textarea id="target-text" rows="6" placeholder="Colle le texte de l'annonce"></textarea>
+    </div>
+    <div class="tabpane" data-pane="link" hidden>
+      <input id="target-link" type="url" placeholder="https://...">
+      <p class="hint">Certains sites (LinkedIn, Indeed) bloquent la lecture automatique. Si le résultat est pauvre, colle le texte de l'annonce.</p>
+    </div>
+    <div class="tabpane" data-pane="image" hidden>
+      <input id="target-image" type="file" accept="image/*">
+      <p class="hint">Sur PC, tu peux aussi coller une capture (Ctrl+V) n'importe où sur la page.</p>
+      <img id="target-image-preview" alt="" hidden>
+    </div>
+    <label class="inline">Langue du CV
+      <select id="cv-lang"><option value="français">Français</option><option value="anglais">Anglais</option></select>
+    </label>
+  </section>
+
+  <section class="card actions">
+    <button id="btn-generate" type="button" class="primary">Générer mon CV sur mesure</button>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+</main>
+
+<!-- Résultat -->
+<section id="result" hidden>
+  <div class="card no-print">
+    <h2>3. Ton CV prêt à déposer</h2>
+    <p class="hint">Tu peux cliquer dans le CV pour corriger un mot. Relis tout avant d'envoyer.</p>
+    <div class="row">
+      <button id="btn-pdf" type="button" class="primary">Télécharger en PDF</button>
+      <button id="btn-docx" type="button">Télécharger en Word</button>
+    </div>
+    <p class="hint">PDF : choisis « Enregistrer au format PDF » dans la fenêtre d'impression.</p>
+  </div>
+
+  <article id="cv" class="cv" contenteditable="true" spellcheck="true"></article>
+
+  <div id="report" class="card no-print"></div>
+</section>
+
+<footer class="no-print"><p>Usage privé. Rien n'est stocké en dehors de ton navigateur.</p></footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
