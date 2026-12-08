@@ -395,6 +395,7 @@ $("btn-generate").onclick = generate;
 $("btn-pdf").onclick = () => window.print();
 $("btn-docx").onclick = exportDocx;
 loadSettings();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // Pour les tests : affiche un CV sans appeler l'IA.
 window.__lbp = { renderCv, renderReport, parseJson, exportDocx };
