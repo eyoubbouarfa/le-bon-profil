@@ -244,7 +244,10 @@ FORMAT DE RÉPONSE : réponds UNIQUEMENT par un bloc \`\`\`json contenant cet ob
   "manques": ["ce que l'annonce demande et que le CV ne montre pas"],
   "entretien": [{ "question": "question probable sur un changement", "reponse": "comment répondre honnêtement" }]
 }
-Ajoute aussi dans l'objet : "modele": "classique|moderne|creatif|sobre" (le style de CV le plus adapté au poste visé et au secteur : classique pour banque, finance, droit, administration ; moderne pour commerce, marketing, relation client, RH ; creatif pour communication, design, événementiel ; sobre pour industrie, technique, informatique) et "raison_modele": "une phrase".
+Ajoute aussi dans l'objet la présentation du CV, choisie d'après ce qui se fait réellement dans le cœur de métier du poste visé (inspire-toi des CV et des codes du secteur, de ce que les recruteurs de ce métier attendent visuellement) :
+"modele": "classique|moderne|creatif|sobre" (repères : classique pour banque, finance, assurance, droit, administration, fonction publique ; moderne pour commerce, marketing, relation client, RH, vente ; creatif pour communication, design, événementiel, mode, culture ; sobre pour industrie, ingénierie, technique, informatique, logistique),
+"couleur": une de ces valeurs exactes selon les codes du métier : "#1f3a5f" (bleu marine), "#2f5d8c" (bleu), "#1d6b78" (bleu canard), "#2e5e4e" (vert sapin), "#7a2e3a" (bordeaux), "#b5523b" (terracotta), "#5b3a6b" (prune), "#333a40" (anthracite),
+"raison_modele": "une phrase qui explique ce choix par les usages du métier".
 Le champ "nom" contient toujours le prénom et le nom tels qu'écrits sur le CV. "contact" reprend tous les moyens de contact présents (téléphone, email, ville, permis, lien). "titre_cv" est un intitulé court (6 mots maximum), sans parenthèses, sans le mot « transition », qui correspond au poste visé tout en restant cohérent avec le parcours. Les missions sont concrètes, commencent par un verbe d'action et font une ligne chacune (3 à 5 par expérience récente, 2 pour les anciennes).
 Laisse un champ vide ("" ou []) plutôt que d'inventer. Écris le CV en LANGUE_CV.`;
 
@@ -354,6 +357,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const arr = (x) => (Array.isArray(x) ? x.filter((v) => v && String(v).trim()) : []);
 
 const TEMPLATES = ["classique", "moderne", "creatif", "sobre"];
+const COLORS = { "bleu marine": "#1f3a5f", "bleu": "#2f5d8c", "bleu canard": "#1d6b78", "vert sapin": "#2e5e4e", "bordeaux": "#7a2e3a", "terracotta": "#b5523b", "prune": "#5b3a6b", "anthracite": "#333a40" };
+let cvColor = "#2f5d8c";
+function renderSwatches() {
+  $("swatches").innerHTML = Object.entries(COLORS).map(([n, h]) =>
+    `<button type="button" class="sw${h === cvColor ? " on" : ""}" style="background:${h}" title="${n}" aria-label="${n}" data-c="${h}"></button>`).join("");
+  $("swatches").querySelectorAll(".sw").forEach((b) => (b.onclick = () => { cvColor = b.dataset.c; renderSwatches(); if (lastCv) renderCv(lastCv); }));
+}
 let lastCv = null;
 
 function renderCv(cv) {
@@ -361,6 +371,7 @@ function renderCv(cv) {
   const tpl = TEMPLATES.includes($("tpl").value) ? $("tpl").value : "moderne";
   const el = $("cv");
   el.className = "cv tpl-" + tpl;
+  el.style.setProperty("--c", cvColor);
   const list = (items) => `<ul class="plain">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const photo = photoUrl() ? `<img class="cv-photo" src="${photoUrl()}" alt="" contenteditable="false">` : "";
 
@@ -458,7 +469,9 @@ async function generate() {
     const cv = parseJson(text);
     const tpl = TEMPLATES.includes(cv.modele) ? cv.modele : "moderne";
     $("tpl").value = tpl;
-    $("tpl-why").textContent = cv.raison_modele ? `Modèle conseillé : ${tpl}. ${cv.raison_modele} Tu peux en choisir un autre.` : "";
+    cvColor = Object.values(COLORS).includes(cv.couleur) ? cv.couleur : (COLORS[cv.couleur] || "#2f5d8c");
+    renderSwatches();
+    $("tpl-why").textContent = cv.raison_modele ? `Mise en page choisie d'après les CV du métier : ${cv.raison_modele} Tu peux changer la couleur ci-dessous.` : "";
     $("result").hidden = false;
     renderCv(cv);
     renderReport(cv, sources);
@@ -494,7 +507,7 @@ async function exportDocx() {
   try {
     const D = await loadScriptGlobal("lib/docx.iife.js", "docx");
     const { Document, Packer, Paragraph, TextRun, TabStopType, BorderStyle, ImageRun, Table, TableRow, TableCell, WidthType, VerticalAlign } = D;
-    const color = TPL_COLORS[$("tpl").value] || "2F5D8C";
+    const color = cvColor.replace("#", "").toUpperCase();
     const cv = $("cv");
     const txt = (sel, root = cv) => root.querySelector(sel)?.innerText.trim() || "";
     const RIGHT = 9638;
@@ -597,6 +610,7 @@ $("btn-docx").onclick = exportDocx;
 $("photo-file").onchange = onPhotoFile;
 ["ph-zoom", "ph-x", "ph-y"].forEach((id) => $(id).addEventListener("input", () => { drawPhoto(); if (lastCv) renderCv(lastCv); }));
 $("tpl").onchange = () => lastCv && renderCv(lastCv);
+renderSwatches();
 if (photoUrl()) loadPhoto(photoUrl(), true);
 loadSettings();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

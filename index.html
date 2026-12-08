@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Le bon profil</title>
-<link rel="stylesheet" href="style.css?v=20261208i">
+<link rel="stylesheet" href="style.css?v=20261208j">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -128,14 +128,12 @@
   <div class="card no-print">
     <h2>3. <span class="nm"></span>, voici ton CV ajusté</h2>
     <p class="hint">Tu peux cliquer dans le CV pour corriger un mot. Relis tout avant d'envoyer.</p>
-    <label>Modèle de CV
-      <select id="tpl">
-        <option value="classique">Classique (banque, finance, droit, administration)</option>
-        <option value="moderne">Moderne (commerce, marketing, relation client)</option>
-        <option value="creatif">Créatif (communication, design, événementiel)</option>
-        <option value="sobre">Sobre (industrie, technique, informatique)</option>
-      </select>
-    </label>
+    <select id="tpl" hidden>
+      <option value="classique">Classique</option><option value="moderne">Moderne</option>
+      <option value="creatif">Créatif</option><option value="sobre">Sobre</option>
+    </select>
+    <p class="lbl">Couleur du CV</p>
+    <div id="swatches" class="swatches"></div>
     <p id="tpl-why" class="hint"></p>
     <div class="row">
       <button id="btn-pdf" type="button" class="primary">Télécharger en PDF</button>
@@ -152,6 +150,6 @@
 <footer class="no-print"><p>Usage privé. Rien n'est stocké en dehors de ton navigateur.</p></footer>
 
 </div>
-<script type="module" src="app.js?v=20261208i"></script>
+<script type="module" src="app.js?v=20261208j"></script>
 </body>
 </html>
