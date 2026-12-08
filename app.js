@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 // ---------- Réglages (gardés dans le navigateur) ----------
+const prenom = () => localStorage.getItem("lbp_name") || "toi";
+function fillNames() { document.querySelectorAll(".nm").forEach((el) => (el.textContent = prenom())); }
 const store = {
   get: (k) => localStorage.getItem("lbp_" + k) || "",
   set: (k, v) => localStorage.setItem("lbp_" + k, v),
@@ -41,7 +43,7 @@ function rankModel(id) {
 
 async function loadModels() {
   const key = $("gemini-key").value.trim();
-  if (!key) { alert("Colle d'abord ta clé Gemini."); return; }
+  if (!key) { alert(prenom() + ", colle d'abord ta clé Gemini."); return; }
   $("btn-load-models").disabled = true;
   try {
     const r = await fetch(`${GEMINI_BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
@@ -195,14 +197,14 @@ Laisse un champ vide ("" ou []) plutôt que d'inventer. Écris le CV en LANGUE_C
 function buildRequest() {
   const cvText = $("cv-text").value.trim();
   const extra = $("cv-extra").value.trim();
-  if (!cvFiles.length && !cvText) throw new Error("Ajoute ton CV (fichier, captures ou texte).");
+  if (!cvFiles.length && !cvText) throw new Error(`${prenom()}, ajoute d'abord ton CV (fichier, captures ou texte).`);
 
   let target = "";
   if (currentTab === "title") target = $("target-title").value.trim() && `Poste visé (simple titre) : ${$("target-title").value.trim()}`;
   if (currentTab === "text") target = $("target-text").value.trim() && `Annonce visée :\n${$("target-text").value.trim()}`;
   if (currentTab === "link") target = $("target-link").value.trim() && `Annonce visée à lire à cette adresse : ${$("target-link").value.trim()}`;
   if (currentTab === "image") target = targetImage ? "Annonce visée : voir la capture d'écran jointe." : "";
-  if (!target) throw new Error("Indique le poste visé (titre, annonce, lien ou capture).");
+  if (!target) throw new Error(`${prenom()}, indique le poste visé (titre, annonce, lien ou capture).`);
 
   const lang = $("cv-lang").value;
   const parts = [{ text: RULES.replace("LANGUE_CV", lang) }];
@@ -221,7 +223,7 @@ function buildRequest() {
 async function callGemini(parts) {
   const key = store.get("gemini_key");
   const model = store.get("gemini_model");
-  if (!key || !model) throw new Error("Ouvre « Réglages IA », colle ta clé Gemini, charge les modèles et enregistre.");
+  if (!key || !model) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA », colle ta clé, charge les modèles et enregistre.`);
 
   const send = async (tools) => {
     const r = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
@@ -238,7 +240,7 @@ async function callGemini(parts) {
   if (!res.ok && res.status === 400) res = await send([{ google_search: {} }]);
   if (!res.ok) {
     const msg = res.data?.error?.message || `erreur ${res.status}`;
-    if (res.status === 429) throw new Error("Quota gratuit Gemini atteint pour le moment. Réessaie plus tard (le quota se recharge chaque jour) ou choisis un autre modèle dans Réglages.\n\nDétail : " + msg);
+    if (res.status === 429) throw new Error(prenom() + ", le quota gratuit Gemini est atteint pour le moment. Réessaie plus tard (le quota se recharge chaque jour) ou choisis un autre modèle dans Réglages.\n\nDétail : " + msg);
     throw new Error("Gemini a répondu : " + msg);
   }
   const cand = res.data.candidates?.[0];
@@ -295,7 +297,7 @@ function renderCv(cv) {
 }
 
 function renderReport(cv, sources) {
-  let h = `<h2>À vérifier avant d'envoyer</h2>`;
+  let h = `<h2>${esc(prenom())}, à vérifier avant d'envoyer</h2>`;
   const pv = cv.poste_vise || {};
   if (pv.intitule || pv.resume) h += `<p><b>Poste visé compris comme :</b> ${esc(pv.intitule)}. ${esc(pv.resume)}</p>`;
   if (arr(pv.mots_cles).length) h += `<p class="small"><b>Mots-clés repris :</b> ${arr(pv.mots_cles).map(esc).join(", ")}</p>`;
@@ -309,12 +311,12 @@ function renderReport(cv, sources) {
       <span class="small">${esc(e.justification)}</span></div>`;
   }
   if ((cv.experiences || []).some((e) => e.ecart === "fort"))
-    h += `<p class="hint warn">Au moins un écart est « fort » : un ancien employeur pourrait ne pas reconnaître le poste. Reprends l'intitulé officiel pour celui-là.</p>`;
+    h += `<p class="hint warn">${esc(prenom())}, au moins un écart est « fort » : un ancien employeur pourrait ne pas reconnaître le poste. Reprends l'intitulé officiel pour celui-là.</p>`;
 
   if (arr(cv.manques).length) h += `<h3>Ce que l'annonce demande et que ton CV ne montre pas</h3><ul>${arr(cv.manques).map((m) => `<li>${esc(m)}</li>`).join("")}</ul><p class="small">Si c'est faux et que tu as cette compétence, ajoute-la dans « précisions vraies » et relance.</p>`;
 
   const qa = (cv.entretien || []).filter((q) => q.question);
-  if (qa.length) h += `<h3>Préparer l'entretien</h3>` + qa.map((q) => `<p><b>${esc(q.question)}</b><br>${esc(q.reponse)}</p>`).join("");
+  if (qa.length) h += `<h3>${esc(prenom())}, prépare ces questions d'entretien</h3>` + qa.map((q) => `<p><b>${esc(q.question)}</b><br>${esc(q.reponse)}</p>`).join("");
 
   const uniq = [...new Map(sources.map((s) => [s.url, s])).values()].slice(0, 15);
   if (uniq.length) h += `<h3>Sources consultées par l'IA</h3><ul>${uniq.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join("")}</ul>`;
@@ -330,14 +332,14 @@ async function generate() {
   catch (e) { status.className = "status error"; status.textContent = e.message; return; }
 
   $("btn-generate").disabled = true;
-  status.textContent = "Recherche web et réécriture en cours… (30 secondes à 2 minutes)";
+  status.textContent = `${prenom()}, je cherche ce que les recruteurs attendent et je réécris ton CV… (30 secondes à 2 minutes)`;
   try {
     const { text, sources } = await ENGINES.gemini(parts);
     const cv = parseJson(text);
     renderCv(cv);
     renderReport(cv, sources);
     $("result").hidden = false;
-    status.textContent = "CV prêt. Relis-le plus bas.";
+    status.textContent = `C'est prêt, ${prenom()} ! Relis ton CV plus bas avant de le télécharger.`;
     $("result").scrollIntoView({ behavior: "smooth" });
   } catch (e) {
     status.className = "status error";
@@ -426,12 +428,14 @@ function enter() {
   const name = $("user-name").value.trim();
   if (!name) { $("user-name").focus(); return; }
   store.set("name", name);
+  fillNames();
   showApp();
 }
 function showApp() {
   $("welcome").hidden = true;
   $("app").hidden = false;
   $("hello").textContent = `Bonjour ${store.get("name")}`;
+  fillNames();
   if (!store.get("gemini_key")) $("settings").hidden = false;
   window.scrollTo(0, 0);
 }

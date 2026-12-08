@@ -51,6 +51,7 @@
   <!-- Réglages -->
   <section id="settings" class="card" hidden>
     <h2>Réglages IA (Gemini)</h2>
+    <p class="hint"><span class="nm"></span>, cette étape ne se fait qu'une fois.</p>
     <div id="gemini-box">
       <label>Clé API Gemini
         <input id="gemini-key" type="password" autocomplete="off" placeholder="AIza...">
@@ -68,7 +69,7 @@
 
   <!-- Étape 1 : CV -->
   <section class="card">
-    <h2 id="step1">1. Fournis ton CV</h2>
+    <h2 id="step1">1. <span class="nm"></span>, fournis ton CV</h2>
     <p class="hint">PDF, Word (.docx), une ou plusieurs captures d'écran du CV (sélectionne-les toutes d'un coup), ou texte collé. Il doit être exact : l'appli ne réécrit qu'à partir de ce qui s'y trouve.</p>
     <input id="cv-file" type="file" multiple accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/*">
     <p id="cv-file-info" class="hint"></p>
@@ -83,7 +84,7 @@
 
   <!-- Étape 2 : cible -->
   <section class="card">
-    <h2>2. Fournis l'annonce</h2>
+    <h2>2. Quel poste vises-tu, <span class="nm"></span> ?</h2>
     <div class="tabs" role="tablist">
       <button type="button" class="tab active" data-tab="title">Titre de poste</button>
       <button type="button" class="tab" data-tab="text">Annonce (texte)</button>
@@ -111,7 +112,7 @@
   </section>
 
   <section class="card actions">
-    <button id="btn-generate" type="button" class="primary">Générer mon CV sur mesure</button>
+    <button id="btn-generate" type="button" class="primary">Générer le CV de <span class="nm"></span></button>
     <p id="status" class="status" aria-live="polite"></p>
   </section>
 </main>
@@ -119,7 +120,7 @@
 <!-- Résultat -->
 <section id="result" hidden>
   <div class="card no-print">
-    <h2>3. Récupère ton CV ajusté</h2>
+    <h2>3. <span class="nm"></span>, voici ton CV ajusté</h2>
     <p class="hint">Tu peux cliquer dans le CV pour corriger un mot. Relis tout avant d'envoyer.</p>
     <div class="row">
       <button id="btn-pdf" type="button" class="primary">Télécharger en PDF</button>
