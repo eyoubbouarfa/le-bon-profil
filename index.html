@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#1f4e8c">
+<meta name="theme-color" content="#f5eee0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bon profil">
 <script src="lib/mammoth.browser.min.js" defer></script>
@@ -17,25 +17,16 @@
 <!-- Page d'accueil -->
 <div id="welcome" class="welcome">
   <div class="wcard">
-    <div class="wlogo"><img src="icon-192.png" alt=""></div>
-    <h1>Le bon profil</h1>
-    <p class="wsub">Ton CV réel, ajusté pour chaque offre, en quelques minutes.</p>
-
-    <ol class="how">
-      <li><span class="n">1</span><div><b>Fournis ton CV</b><br><span class="hint">Un PDF, un Word, ou des captures d'écran de ton CV.</span></div></li>
-      <li><span class="n">2</span><div><b>Fournis l'annonce</b><br><span class="hint">Un lien web, une capture d'écran de l'offre, ou simplement le titre du poste visé.</span></div></li>
-      <li><span class="n">3</span><div><b>Récupère ton CV ajusté</b><br><span class="hint">L'appli cherche sur internet ce que les recruteurs attendent, réécrit ton CV et te le donne en PDF ou en Word, prêt à déposer.</span></div></li>
+    <div class="whead"><img src="icon-192.png" alt=""><div><h1>Le bon profil</h1><p class="wsub">Ton CV réel, ajusté à chaque offre.</p></div></div>
+    <ol class="wsteps">
+      <li><span class="n">1</span><span><b>Fournis ton CV</b> : PDF, Word ou captures d'écran.</span></li>
+      <li><span class="n">2</span><span><b>Fournis l'annonce</b> : lien, capture ou titre du poste.</span></li>
+      <li><span class="n">3</span><span><b>Récupère ton CV ajusté</b> en PDF ou Word, prêt à déposer.</span></li>
     </ol>
-
-    <div class="wnote">
-      <b>Ce qui ne change jamais :</b> tes entreprises, tes dates, tes diplômes. Rien n'est inventé. Seuls les intitulés, la mise en avant de tes missions et le vocabulaire sont adaptés, pour que tout reste vrai et défendable en entretien.
-    </div>
-    <div class="wnote">
-      <b>La première fois seulement :</b> crée une clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (compte Google, bouton « Create API key »), puis colle-la dans « Réglages IA ».
-    </div>
-
+    <p class="wnote">Entreprises, dates et diplômes ne changent jamais. Rien n'est inventé : tout reste défendable en entretien.</p>
+    <p class="wnote">1<sup>re</sup> fois : crée une clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, puis colle-la dans « Réglages IA ».</p>
     <label for="user-name">Ton prénom</label>
-    <input id="user-name" type="text" autocomplete="given-name" placeholder="Ex : Sarah">
+    <input id="user-name" type="text" autocomplete="given-name" placeholder="Exemple : Manon">
     <button id="btn-enter" type="button" class="primary big">Entrer</button>
   </div>
 </div>
