@@ -34,12 +34,17 @@ function setModelOptions(ids, selected) {
 function rankModel(id) {
   const v = parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
   let score = v * 10;
-  if (/flash/.test(id) && !/lite/.test(id)) score += 5;
-  if (/lite/.test(id)) score += 2;
-  if (/preview|exp/.test(id)) score -= 3;
-  if (/latest/.test(id)) score += 1;
+  if (/flash-lite/.test(id)) score += 20;      // plus gros quota gratuit
+  else if (/flash/.test(id)) score += 10;
+  if (/preview|exp/.test(id)) score -= 15;
+  if (/latest/.test(id)) score -= 5;           // alias qui peut changer
+  if (badModels().includes(id)) score -= 1000; // modèles refusés par Google
   return score;
 }
+
+// Modèles que Google a refusés (retirés, réservés…) : on ne les réessaie plus.
+const badModels = () => (localStorage.getItem("lbp_bad_models") || "").split(",").filter(Boolean);
+const markBad = (m) => { const b = badModels(); if (!b.includes(m)) localStorage.setItem("lbp_bad_models", [...b, m].join(",")); };
 
 async function fetchModels(key) {
   const r = await fetch(`${GEMINI_BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
@@ -49,6 +54,7 @@ async function fetchModels(key) {
     .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
     .map((m) => m.name.replace("models/", ""))
     .filter((id) => /^gemini-/.test(id) && !/(tts|image|embed|live|audio|robotics|computer)/.test(id))
+    .filter((id) => !badModels().includes(id))
     .sort((a, b) => rankModel(b) - rankModel(a));
   if (!ids.length) throw new Error("aucun modèle trouvé");
   return ids;
@@ -63,7 +69,7 @@ async function setupKey() {
   try {
     const ids = await fetchModels(key);
     const keep = store.get("gemini_model");
-    const chosen = keep && ids.includes(keep) ? keep : ids[0];
+    const chosen = ids[0];
     setModelOptions(ids, chosen);
     store.set("gemini_key", key);
     store.set("gemini_model", chosen);
@@ -255,39 +261,40 @@ async function callGemini(parts, onTry) {
   const first = store.get("gemini_model");
   if (!key || !first) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA » et colle ta clé.`);
 
-  // Modèles à essayer : celui choisi, puis les autres « flash » (les plus sûrs en gratuit d'abord).
-  let all = [...$("gemini-model").options].map((o) => o.value).filter(Boolean);
-  if (all.length < 2) {
-    try { all = await fetchModels(key); setModelOptions(all, first); } catch { /* on garde ce qu'on a */ }
-  }
-  const freeFirst = (id) => (/2\.5-flash-lite/.test(id) ? 0 : /2\.5-flash/.test(id) ? 1 : /flash-lite/.test(id) ? 2 : /flash/.test(id) ? 3 : 9);
-  const others = all.filter((m) => m !== first && /flash/.test(m) && !/preview|exp/.test(m)).sort((x, y) => freeFirst(x) - freeFirst(y));
-  const models = [first, ...others].slice(0, 5);
+  // Modèles à essayer, du plus sûr en gratuit au moins sûr.
+  let all = [];
+  try { all = await fetchModels(key); setModelOptions(all, all[0]); } catch { all = [first]; }
+  const models = [...new Set([first, ...all])].filter((m) => !badModels().includes(m))
+    .sort((x, y) => rankModel(y) - rankModel(x)).slice(0, 5);
+  if (!models.length) models.push(first);
   const withWeb = [{ google_search: {} }, { url_context: {} }];
+  const attempts = [...models.map((m) => [m, withWeb]), ...models.slice(0, 2).map((m) => [m, null])];
 
-  let last = null, noWeb = false;
-  const noWebOrder = [...others, first].slice(0, 2);
-  const attempts = [...models.map((m) => [m, withWeb]), ...noWebOrder.map((m) => [m, null])];
+  let last = null;
   for (const [model, tools] of attempts) {
+    if (badModels().includes(model)) continue;
     onTry && onTry(model, !!tools);
     let res = await geminiSend(key, model, parts, tools);
-    if (!res.ok && res.status === 400 && tools) res = await geminiSend(key, model, parts, [{ google_search: {} }]);
+    if (!res.ok && res.status === 400 && tools && !/no longer available|not found|not supported for generateContent/i.test(res.data?.error?.message || "")) {
+      res = await geminiSend(key, model, parts, [{ google_search: {} }]);
+    }
     if (!res.ok && [500, 503].includes(res.status)) { // surcharge passagère : on patiente 3 s et on réessaie une fois
       await new Promise((r) => setTimeout(r, 3000));
       res = await geminiSend(key, model, parts, tools);
     }
     if (res.ok) {
-      if (model !== first) store.set("gemini_model", model); // retient le modèle qui marche
-      noWeb = !tools;
+      store.set("gemini_model", model); // retient le modèle qui marche
       const cand = res.data.candidates?.[0];
       const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
       if (!text) throw new Error("Réponse vide de Gemini (raison : " + (cand?.finishReason || "inconnue") + "). Réessaie.");
       const sources = (cand?.groundingMetadata?.groundingChunks || [])
         .map((c) => c.web).filter(Boolean).map((w) => ({ url: w.uri, title: w.title || w.uri }));
-      return { text, sources, model, noWeb };
+      return { text, sources, model, noWeb: !tools };
     }
     last = res;
-    if (![429, 404, 403, 500, 503].includes(res.status)) break; // erreur qui ne vient pas du modèle : inutile d'insister
+    const m = res.data?.error?.message || "";
+    if (/API key not valid|API_KEY_INVALID/i.test(m)) break;           // clé fausse : inutile d'insister
+    if (res.status === 404 || /no longer available|not found|not supported/i.test(m)) markBad(model);
   }
   const msg = last?.data?.error?.message || `erreur ${last?.status}`;
   if (last?.status === 429) throw new Error(prenom() + ", le quota gratuit Gemini est épuisé sur tous les modèles pour le moment. Réessaie dans une heure ou demain (il se recharge chaque jour).\n\nDétail : " + msg);
