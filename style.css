@@ -52,21 +52,72 @@ summary { cursor:pointer; color:var(--accent); }
 .wcard input { margin-top:4px; }
 button.big { width:100%; margin-top:10px; font-size:1.05rem; padding:12px; }
 
-/* CV */
-.cv { background:#fffdf8; max-width:210mm; margin:12px auto; padding:16mm 15mm; border:1px solid var(--line); font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size:10.5pt; color:#111; outline:none; }
-.cv h1 { font-size:20pt; margin:0; color:var(--accent); }
-.cv .cv-title { font-size:13pt; font-weight:600; margin:2px 0 4px; }
-.cv .cv-contact { color:#444; font-size:9.5pt; margin:0 0 8px; }
-.cv .cv-summary { margin:6px 0 4px; }
-.cv h2 { font-size:11.5pt; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); border-bottom:1.5px solid var(--accent); padding-bottom:2px; margin:14px 0 6px; }
-.cv .exp { margin:0 0 8px; break-inside:avoid; }
-.cv .exp-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-.cv .exp-role { font-weight:700; }
-.cv .exp-company { font-weight:600; color:#333; }
-.cv .exp-dates { color:#555; white-space:nowrap; }
-.cv ul { margin:3px 0 0 18px; padding:0; }
-.cv li { margin:1px 0; }
-.cv p { margin:2px 0; }
+/* Photo */
+.photo-box { margin:12px 0; padding:10px; border:1px dashed var(--line); border-radius:8px; }
+.req { color:var(--bad); font-weight:600; }
+#photo-canvas { width:140px; height:140px; border-radius:50%; display:block; margin:10px 0; border:3px solid var(--accent); }
+.sliders label { font-weight:500; font-size:.85rem; }
+.sliders input { width:100%; }
+
+/* CV : page A4, 4 modèles */
+#cv-wrap { overflow:hidden; margin:12px auto; max-width:100%; }
+.cv { --c:#2f5d8c; --tint:#eef3f8; --side-bg:#f3f5f8; --side-ink:#222; --font:"Segoe UI", Roboto, Arial, sans-serif; --hfont:var(--font);
+  width:210mm; min-height:297mm; background:#fff; color:#1e1e1e; font-family:var(--font); font-size:9.8pt; line-height:1.38;
+  display:grid; grid-template-columns:62mm 1fr; grid-template-areas:"side head" "side main"; grid-template-rows:auto 1fr;
+  transform-origin:top left; box-shadow:0 2px 12px #0002; outline:none; margin:0 auto; }
+.cv h1, .cv h2 { font-family:var(--hfont); }
+.cv-head { grid-area:head; display:flex; align-items:center; gap:16px; padding:14mm 12mm 6mm; }
+.cv-photo { width:30mm; height:30mm; border-radius:50%; object-fit:cover; flex:none; border:3px solid var(--c); }
+.cv-name { margin:0; font-size:24pt; line-height:1.05; color:var(--c); letter-spacing:.01em; }
+.cv-title { margin:4px 0 0; font-size:12.5pt; font-weight:600; color:#444; }
+.cv-side { grid-area:side; background:var(--side-bg); color:var(--side-ink); padding:14mm 7mm 10mm; }
+.cv-main { grid-area:main; padding:0 12mm 10mm; }
+.cv h2 { font-size:10.5pt; text-transform:uppercase; letter-spacing:.08em; color:var(--c); margin:12px 0 6px; padding-bottom:3px; border-bottom:1.5px solid var(--c); }
+.cv-side h2 { margin-top:0; margin-bottom:6px; }
+.cv-side section { margin-bottom:14px; }
+.cv ul.plain { list-style:none; margin:0; padding:0; }
+.cv ul.plain li { margin:0 0 4px; }
+.cv-summary { margin:0; }
+.cv .exp { margin:0 0 9px; break-inside:avoid; }
+.cv .exp-top { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+.cv .exp-role { font-weight:700; font-size:10.4pt; }
+.cv .exp-dates { color:#666; white-space:nowrap; font-size:9pt; }
+.cv .exp-company { color:var(--c); font-weight:600; font-size:9.4pt; }
+.cv .exp ul { margin:3px 0 0 15px; padding:0; }
+.cv .exp li { margin:1px 0; }
+
+/* Moderne : colonne bleue à gauche */
+.tpl-moderne { --c:#2f5d8c; --side-bg:#2f5d8c; --side-ink:#f4f1ea; }
+.tpl-moderne .cv-side h2 { color:#fff; border-color:#ffffff88; }
+.tpl-moderne .cv-photo { border-color:#2f5d8c; }
+
+/* Classique : serif, colonne claire à droite */
+.tpl-classique { --c:#1f3a5f; --side-bg:#f4f1ea; --hfont:Georgia, "Times New Roman", serif; grid-template-columns:1fr 60mm; grid-template-areas:"head head" "main side"; }
+.tpl-classique .cv-head { border-bottom:3px double #1f3a5f; margin:0 12mm; padding:12mm 0 5mm; }
+.tpl-classique .cv-photo { border-radius:6px; }
+.tpl-classique .cv-main { padding-top:6mm; }
+.tpl-classique .cv-side { padding-top:6mm; margin-top:6mm; }
+.tpl-classique h2 { text-transform:none; letter-spacing:0; font-size:12pt; }
+
+/* Créatif : bandeau couleur en haut */
+.tpl-creatif { --c:#b5523b; --side-bg:#faf1ec; grid-template-columns:62mm 1fr; grid-template-areas:"head head" "side main"; }
+.tpl-creatif .cv-head { background:#b5523b; color:#fff; padding:10mm 12mm; }
+.tpl-creatif .cv-name { color:#fff; }
+.tpl-creatif .cv-title { color:#fbe3da; }
+.tpl-creatif .cv-photo { border-color:#fff; }
+.tpl-creatif .cv-side { padding-top:8mm; }
+.tpl-creatif .cv-main { padding-top:8mm; }
+.tpl-creatif h2 { border:none; background:#faf1ec; padding:3px 6px; border-radius:4px; }
+.tpl-creatif .cv-side h2 { background:#f1ddd3; }
+
+/* Sobre : noir et gris, sans fond */
+.tpl-sobre { --c:#222; --side-bg:#fff; grid-template-columns:58mm 1fr; grid-template-areas:"head head" "side main"; }
+.tpl-sobre .cv-head { border-bottom:1px solid #999; margin:0 12mm; padding:12mm 0 5mm; }
+.tpl-sobre .cv-side { border-right:1px solid #ccc; margin:6mm 0 10mm 12mm; padding:0 6mm 0 0; }
+.tpl-sobre .cv-main { padding-top:6mm; }
+.tpl-sobre .cv-photo { border:1px solid #999; width:26mm; height:26mm; }
+.tpl-sobre h2 { border-bottom:1px solid #999; font-size:9.6pt; }
+.tpl-sobre .exp-company { color:#555; }
 
 /* Rapport */
 #report h3 { margin:14px 0 6px; font-size:1rem; }
@@ -77,17 +128,17 @@ button.big { width:100%; margin-top:10px; font-size:1.05rem; padding:12px; }
 #report ul { padding-left:18px; }
 
 @media (max-width:600px) {
-  .cv { padding:8mm 6mm; font-size:10pt; }
   .top p { padding-right:0; margin-top:6px; }
   .topbtns { position:static; margin-top:10px; }
   .top .ghost { padding:6px 10px; font-size:.9rem; }
 }
 @media print {
-  @page { size:A4; margin:12mm; }
+  @page { size:A4; margin:0; }
   body { background:#fff; }
   .no-print, .top, footer { display:none !important; }
   #result { padding:0; max-width:none; }
-  .cv { border:none; margin:0; padding:0; max-width:none; }
+  #cv-wrap { overflow:visible; height:auto !important; margin:0; }
+  .cv { box-shadow:none; transform:none !important; margin:0; width:210mm; min-height:296mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 }
 [hidden] { display:none !important; }
 .hint.ok { color:var(--ok); font-weight:600; }

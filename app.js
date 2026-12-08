@@ -163,6 +163,38 @@ async function setTargetImage(file) {
   selectTab("image");
 }
 
+// ---------- Photo (obligatoire) ----------
+// La photo est recadrée en carré et gardée dans ce téléphone pour les prochains CV.
+let photoImg = null;
+function drawPhoto() {
+  if (!photoImg) return;
+  const c = $("photo-canvas"), ctx = c.getContext("2d");
+  const z = +$("ph-zoom").value, fx = +$("ph-x").value, fy = +$("ph-y").value;
+  const side = Math.min(photoImg.width, photoImg.height) / z;
+  const sx = (photoImg.width - side) * fx, sy = (photoImg.height - side) * fy;
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.drawImage(photoImg, sx, sy, side, side, 0, 0, c.width, c.height);
+  store.set("photo", c.toDataURL("image/jpeg", 0.85));
+}
+function loadPhoto(src, keepSliders) {
+  const img = new Image();
+  img.onload = () => {
+    photoImg = img;
+    $("photo-edit").hidden = false;
+    if (!keepSliders) { $("ph-zoom").value = 1; $("ph-x").value = 0.5; $("ph-y").value = 0.5; }
+    drawPhoto();
+    if (lastCv) renderCv(lastCv);
+  };
+  img.src = src;
+}
+async function onPhotoFile(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  loadPhoto(url, false);
+}
+const photoUrl = () => store.get("photo");
+
 // ---------- Onglets cible ----------
 let currentTab = "title";
 function selectTab(name) {
@@ -212,6 +244,8 @@ FORMAT DE RÉPONSE : réponds UNIQUEMENT par un bloc \`\`\`json contenant cet ob
   "manques": ["ce que l'annonce demande et que le CV ne montre pas"],
   "entretien": [{ "question": "question probable sur un changement", "reponse": "comment répondre honnêtement" }]
 }
+Ajoute aussi dans l'objet : "modele": "classique|moderne|creatif|sobre" (le style de CV le plus adapté au poste visé et au secteur : classique pour banque, finance, droit, administration ; moderne pour commerce, marketing, relation client, RH ; creatif pour communication, design, événementiel ; sobre pour industrie, technique, informatique) et "raison_modele": "une phrase".
+Le champ "nom" contient toujours le prénom et le nom tels qu'écrits sur le CV. "contact" reprend tous les moyens de contact présents (téléphone, email, ville, permis, lien). "titre_cv" est un intitulé court (6 mots maximum), sans parenthèses, sans le mot « transition », qui correspond au poste visé tout en restant cohérent avec le parcours. Les missions sont concrètes, commencent par un verbe d'action et font une ligne chacune (3 à 5 par expérience récente, 2 pour les anciennes).
 Laisse un champ vide ("" ou []) plutôt que d'inventer. Écris le CV en LANGUE_CV.`;
 
 function buildRequest() {
@@ -319,32 +353,63 @@ function parseJson(text) {
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = (x) => (Array.isArray(x) ? x.filter((v) => v && String(v).trim()) : []);
 
-function renderCv(cv) {
-  let h = `<h1>${esc(cv.nom)}</h1>`;
-  if (cv.titre_cv) h += `<p class="cv-title">${esc(cv.titre_cv)}</p>`;
-  if (arr(cv.contact).length) h += `<p class="cv-contact">${arr(cv.contact).map(esc).join(" · ")}</p>`;
-  if (cv.accroche) h += `<p class="cv-summary">${esc(cv.accroche)}</p>`;
+const TEMPLATES = ["classique", "moderne", "creatif", "sobre"];
+let lastCv = null;
 
+function renderCv(cv) {
+  lastCv = cv;
+  const tpl = TEMPLATES.includes($("tpl").value) ? $("tpl").value : "moderne";
+  const el = $("cv");
+  el.className = "cv tpl-" + tpl;
+  const list = (items) => `<ul class="plain">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const photo = photoUrl() ? `<img class="cv-photo" src="${photoUrl()}" alt="" contenteditable="false">` : "";
+
+  let head = `<header class="cv-head">${photo}<div class="cv-id"><h1 class="cv-name">${esc(cv.nom)}</h1>`;
+  if (cv.titre_cv) head += `<p class="cv-title">${esc(cv.titre_cv)}</p>`;
+  head += `</div></header>`;
+
+  let side = `<aside class="cv-side">`;
+  if (arr(cv.contact).length) side += `<section><h2>Contact</h2>${list(arr(cv.contact))}</section>`;
+  if (arr(cv.competences).length) side += `<section><h2>Compétences</h2>${list(arr(cv.competences))}</section>`;
+  if (arr(cv.langues).length) side += `<section><h2>Langues</h2>${list(arr(cv.langues))}</section>`;
+  if (arr(cv.autres).length) side += `<section><h2>Centres d'intérêt</h2>${list(arr(cv.autres))}</section>`;
+  side += `</aside>`;
+
+  let main = `<main class="cv-main">`;
+  if (cv.accroche) main += `<section><h2>Profil</h2><p class="cv-summary">${esc(cv.accroche)}</p></section>`;
   const exps = (cv.experiences || []).filter((e) => e.entreprise || e.intitule_cv);
   if (exps.length) {
-    h += `<h2>Expériences professionnelles</h2>`;
+    main += `<section><h2>Expériences professionnelles</h2>`;
     for (const e of exps) {
-      const place = [e.entreprise, e.lieu].filter(Boolean).map(esc).join(", ");
-      h += `<div class="exp"><div class="exp-head"><span><span class="exp-role">${esc(e.intitule_cv || e.intitule_original)}</span>${place ? ` · <span class="exp-company">${place}</span>` : ""}</span><span class="exp-dates">${esc(e.dates)}</span></div>`;
-      if (arr(e.missions).length) h += `<ul>${arr(e.missions).map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
-      h += `</div>`;
+      const place = [e.entreprise, e.lieu].filter(Boolean).map(esc).join(" · ");
+      main += `<div class="exp"><div class="exp-top"><span class="exp-role">${esc(e.intitule_cv || e.intitule_original)}</span><span class="exp-dates">${esc(e.dates)}</span></div>`;
+      if (place) main += `<div class="exp-company">${place}</div>`;
+      if (arr(e.missions).length) main += `<ul>${arr(e.missions).map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
+      main += `</div>`;
     }
+    main += `</section>`;
   }
-  if (arr(cv.competences).length) h += `<h2>Compétences</h2><p>${arr(cv.competences).map(esc).join(" · ")}</p>`;
   const forms = (cv.formation || []).filter((f) => f.diplome);
   if (forms.length) {
-    h += `<h2>Formation</h2>`;
-    for (const f of forms) h += `<div class="exp"><div class="exp-head"><span><span class="exp-role">${esc(f.diplome)}</span>${f.etablissement ? ` · <span class="exp-company">${esc(f.etablissement)}</span>` : ""}</span><span class="exp-dates">${esc(f.dates)}</span></div></div>`;
+    main += `<section><h2>Formation</h2>`;
+    for (const f of forms) main += `<div class="exp"><div class="exp-top"><span class="exp-role">${esc(f.diplome)}</span><span class="exp-dates">${esc(f.dates)}</span></div>${f.etablissement ? `<div class="exp-company">${esc(f.etablissement)}</div>` : ""}</div>`;
+    main += `</section>`;
   }
-  if (arr(cv.langues).length) h += `<h2>Langues</h2><p>${arr(cv.langues).map(esc).join(" · ")}</p>`;
-  if (arr(cv.autres).length) h += `<h2>Centres d'intérêt et divers</h2><p>${arr(cv.autres).map(esc).join(" · ")}</p>`;
-  $("cv").innerHTML = h;
+  main += `</main>`;
+  el.innerHTML = head + side + main;
+  fitPreview();
 }
+
+// Sur téléphone, on réduit l'aperçu A4 pour qu'il tienne dans l'écran.
+function fitPreview() {
+  const wrap = $("cv-wrap"), el = $("cv");
+  if (!wrap || !el) return;
+  el.style.transform = "";
+  const scale = Math.min(1, (wrap.clientWidth - 4) / el.offsetWidth);
+  el.style.transform = scale < 1 ? `scale(${scale})` : "";
+  wrap.style.height = scale < 1 ? el.offsetHeight * scale + "px" : "";
+}
+window.addEventListener("resize", fitPreview);
 
 function renderReport(cv, sources) {
   let h = `<h2>${esc(prenom())}, à vérifier avant d'envoyer</h2>`;
@@ -378,7 +443,10 @@ async function generate() {
   const status = $("status");
   status.className = "status";
   let parts;
-  try { parts = buildRequest(); }
+  try {
+    if (!photoUrl()) throw new Error(`${prenom()}, ajoute ta photo dans l'étape 1 : elle est obligatoire.`);
+    parts = buildRequest();
+  }
   catch (e) { status.className = "status error"; status.textContent = e.message; return; }
 
   $("btn-generate").disabled = true;
@@ -388,6 +456,10 @@ async function generate() {
       status.textContent = `${prenom()}, je ${web ? "cherche ce que les recruteurs attendent et je " : ""}réécris ton CV… (modèle ${model}, 30 secondes à 2 minutes)`;
     });
     const cv = parseJson(text);
+    const tpl = TEMPLATES.includes(cv.modele) ? cv.modele : "moderne";
+    $("tpl").value = tpl;
+    $("tpl-why").textContent = cv.raison_modele ? `Modèle conseillé : ${tpl}. ${cv.raison_modele} Tu peux en choisir un autre.` : "";
+    $("result").hidden = false;
     renderCv(cv);
     renderReport(cv, sources);
     if (noWeb) $("report").insertAdjacentHTML("afterbegin", `<p class="hint warn">${esc(prenom())}, le quota de recherche web était épuisé : ce CV a été fait sans recherche internet (intitulés non vérifiés en ligne). Relance plus tard pour une version vérifiée.</p>`);
@@ -414,44 +486,65 @@ function loadScriptGlobal(src, name) {
 }
 
 // ---------- Export Word (lit le CV affiché, donc garde tes corrections) ----------
+const TPL_COLORS = { classique: "1F3A5F", moderne: "2F5D8C", creatif: "B5523B", sobre: "333333" };
+
 async function exportDocx() {
   const btn = $("btn-docx");
   btn.disabled = true;
   try {
     const D = await loadScriptGlobal("lib/docx.iife.js", "docx");
-    const { Document, Packer, Paragraph, TextRun, TabStopType, BorderStyle } = D;
-    const blue = "1F4E8C";
+    const { Document, Packer, Paragraph, TextRun, TabStopType, BorderStyle, ImageRun, Table, TableRow, TableCell, WidthType, VerticalAlign } = D;
+    const color = TPL_COLORS[$("tpl").value] || "2F5D8C";
+    const cv = $("cv");
+    const txt = (sel, root = cv) => root.querySelector(sel)?.innerText.trim() || "";
+    const RIGHT = 9638;
+    const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+    const noBorders = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
     const kids = [];
-    const RIGHT = 9638; // largeur utile A4 en twips (marges 1,7 cm)
-    const headLine = (el) => {
-      const role = el.querySelector(".exp-role")?.innerText.trim() || "";
-      const comp = el.querySelector(".exp-company")?.innerText.trim() || "";
-      const dates = el.querySelector(".exp-dates")?.innerText.trim() || "";
-      const runs = [new TextRun({ text: role, bold: true })];
-      if (comp) runs.push(new TextRun({ text: " · " + comp, bold: true, color: "333333" }));
-      if (dates) runs.push(new TextRun({ text: "\t" + dates, color: "555555" }));
-      return new Paragraph({ children: runs, tabStops: [{ type: TabStopType.RIGHT, position: RIGHT }], spacing: { before: 100, after: 20 }, keepNext: true });
+
+    // En-tête : photo + nom + titre
+    const idParas = [
+      new Paragraph({ children: [new TextRun({ text: txt(".cv-name"), bold: true, size: 44, color })] }),
+      new Paragraph({ children: [new TextRun({ text: txt(".cv-title"), bold: true, size: 26, color: "444444" })], spacing: { after: 60 } }),
+    ];
+    const contact = [...cv.querySelectorAll(".cv-side section")].find((s) => /contact/i.test(txt("h2", s)));
+    if (contact) idParas.push(new Paragraph({ children: [new TextRun({ text: [...contact.querySelectorAll("li")].map((li) => li.innerText.trim()).join("  ·  "), size: 18, color: "555555" })] }));
+    const p = photoUrl();
+    if (p) {
+      const bytes = Uint8Array.from(atob(p.split(",")[1]), (c) => c.charCodeAt(0));
+      kids.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE }, borders: noBorders,
+        rows: [new TableRow({ children: [
+          new TableCell({ width: { size: 18, type: WidthType.PERCENTAGE }, borders: noBorders, verticalAlign: VerticalAlign.CENTER,
+            children: [new Paragraph({ children: [new ImageRun({ type: "jpg", data: bytes, transformation: { width: 95, height: 95 } })] })] }),
+          new TableCell({ width: { size: 82, type: WidthType.PERCENTAGE }, borders: noBorders, verticalAlign: VerticalAlign.CENTER, children: idParas }),
+        ] })],
+      }));
+    } else kids.push(...idParas);
+
+    const h2 = (t) => new Paragraph({ children: [new TextRun({ text: t.toUpperCase(), bold: true, size: 22, color })], spacing: { before: 220, after: 80 }, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color, space: 1 } }, keepNext: true });
+    const addSection = (sec) => {
+      const title = txt("h2", sec);
+      if (/contact/i.test(title)) return;
+      kids.push(h2(title));
+      sec.querySelectorAll(":scope > p").forEach((el) => kids.push(new Paragraph({ text: el.innerText.trim(), spacing: { after: 60 } })));
+      sec.querySelectorAll(":scope > .exp").forEach((ex) => {
+        kids.push(new Paragraph({ children: [new TextRun({ text: txt(".exp-role", ex), bold: true }), new TextRun({ text: "\t" + txt(".exp-dates", ex), color: "666666" })], tabStops: [{ type: TabStopType.RIGHT, position: RIGHT }], spacing: { before: 100 }, keepNext: true }));
+        if (txt(".exp-company", ex)) kids.push(new Paragraph({ children: [new TextRun({ text: txt(".exp-company", ex), italics: true, color })], keepNext: true }));
+        ex.querySelectorAll("li").forEach((li) => kids.push(new Paragraph({ text: li.innerText.trim(), bullet: { level: 0 }, spacing: { after: 0 } })));
+      });
+      const plain = sec.querySelector(":scope > ul.plain");
+      if (plain) kids.push(new Paragraph({ text: [...plain.querySelectorAll("li")].map((li) => li.innerText.trim()).join("  ·  "), spacing: { after: 60 } }));
     };
-    for (const el of $("cv").children) {
-      const tag = el.tagName;
-      if (tag === "H1") kids.push(new Paragraph({ children: [new TextRun({ text: el.innerText.trim(), bold: true, size: 40, color: blue })] }));
-      else if (tag === "H2") kids.push(new Paragraph({ children: [new TextRun({ text: el.innerText.trim().toUpperCase(), bold: true, size: 23, color: blue })], spacing: { before: 240, after: 80 }, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: blue, space: 1 } }, keepNext: true }));
-      else if (el.classList.contains("exp")) {
-        kids.push(headLine(el));
-        el.querySelectorAll("li").forEach((li) => kids.push(new Paragraph({ text: li.innerText.trim(), bullet: { level: 0 }, spacing: { after: 0 } })));
-      } else if (tag === "P") {
-        const opts = { spacing: { after: 60 } };
-        if (el.classList.contains("cv-title")) kids.push(new Paragraph({ ...opts, children: [new TextRun({ text: el.innerText.trim(), bold: true, size: 26 })] }));
-        else if (el.classList.contains("cv-contact")) kids.push(new Paragraph({ ...opts, children: [new TextRun({ text: el.innerText.trim(), size: 19, color: "444444" })] }));
-        else kids.push(new Paragraph({ ...opts, text: el.innerText.trim() }));
-      } else if (el.innerText.trim()) kids.push(new Paragraph({ text: el.innerText.trim() }));
-    }
+    cv.querySelectorAll(".cv-main > section").forEach(addSection);
+    cv.querySelectorAll(".cv-side > section").forEach(addSection);
+
     const doc = new Document({
       styles: { default: { document: { run: { font: "Calibri", size: 21 } } } },
-      sections: [{ properties: { page: { margin: { top: 850, bottom: 850, left: 964, right: 964 } } }, children: kids }],
+      sections: [{ properties: { page: { margin: { top: 720, bottom: 720, left: 964, right: 964 } } }, children: kids }],
     });
     const blob = await Packer.toBlob(doc);
-    const name = ($("cv").querySelector("h1")?.innerText.trim() || "CV").replace(/[^\p{L}\p{N}]+/gu, "_");
+    const name = (txt(".cv-name") || "CV").replace(/[^\p{L}\p{N}]+/gu, "_");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `CV_${name}.docx`;
@@ -499,10 +592,14 @@ $("user-name").addEventListener("keydown", (e) => e.key === "Enter" && enter());
 $("btn-help").onclick = () => { $("app").hidden = true; $("welcome").hidden = false; $("user-name").value = store.get("name"); window.scrollTo(0, 0); };
 // La page d'accueil s'affiche à chaque ouverture ; le prénom est déjà rempli si on le connaît.
 if (store.get("name")) $("user-name").value = store.get("name");
-$("btn-pdf").onclick = () => window.print();
+$("btn-pdf").onclick = () => { $("cv").style.transform = ""; window.print(); setTimeout(fitPreview, 500); };
 $("btn-docx").onclick = exportDocx;
+$("photo-file").onchange = onPhotoFile;
+["ph-zoom", "ph-x", "ph-y"].forEach((id) => $(id).addEventListener("input", () => { drawPhoto(); if (lastCv) renderCv(lastCv); }));
+$("tpl").onchange = () => lastCv && renderCv(lastCv);
+if (photoUrl()) loadPhoto(photoUrl(), true);
 loadSettings();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // Pour les tests : affiche un CV sans appeler l'IA.
-window.__lbp = { renderCv, renderReport, parseJson, exportDocx };
+window.__lbp = { renderCv, renderReport, parseJson, exportDocx, loadPhoto };
