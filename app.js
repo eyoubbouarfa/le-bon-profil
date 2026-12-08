@@ -234,41 +234,57 @@ function buildRequest() {
 }
 
 // ---------- Moteur Gemini ----------
-async function callGemini(parts) {
+// En gratuit, certains modèles (souvent les plus récents) ont un quota quasi nul.
+// On essaie donc plusieurs modèles, et en dernier recours sans recherche web.
+async function geminiSend(key, model, parts, tools) {
+  const r = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ contents: [{ role: "user", parts }], ...(tools ? { tools } : {}) }),
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+async function callGemini(parts, onTry) {
   if ((!store.get("gemini_key") && $("gemini-key").value.trim()) || (store.get("gemini_key") && !store.get("gemini_model"))) {
-    if (!store.get("gemini_key")) $("gemini-key").value = $("gemini-key").value.trim();
-    else $("gemini-key").value = store.get("gemini_key");
+    if (store.get("gemini_key")) $("gemini-key").value = store.get("gemini_key");
     await setupKey();
   }
   const key = store.get("gemini_key");
-  const model = store.get("gemini_model");
-  if (!key || !model) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA », colle ta clé, charge les modèles et enregistre.`);
+  const first = store.get("gemini_model");
+  if (!key || !first) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA » et colle ta clé.`);
 
-  const send = async (tools) => {
-    const r = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ role: "user", parts }], tools }),
-    });
-    const data = await r.json().catch(() => ({}));
-    return { ok: r.ok, status: r.status, data };
-  };
+  // Modèles à essayer : celui choisi, puis les autres « flash » (les plus sûrs en gratuit d'abord).
+  const all = [...$("gemini-model").options].map((o) => o.value).filter(Boolean);
+  const freeFirst = (id) => (/2\.5-flash-lite/.test(id) ? 0 : /2\.5-flash/.test(id) ? 1 : /flash-lite/.test(id) ? 2 : /flash/.test(id) ? 3 : 9);
+  const others = all.filter((m) => m !== first && /flash/.test(m) && !/preview|exp/.test(m)).sort((x, y) => freeFirst(x) - freeFirst(y));
+  const models = [first, ...others].slice(0, 5);
+  const withWeb = [{ google_search: {} }, { url_context: {} }];
 
-  // Recherche Google + lecture de lien. Si le modèle refuse la combinaison, on réessaie avec la recherche seule.
-  let res = await send([{ google_search: {} }, { url_context: {} }]);
-  if (!res.ok && res.status === 400) res = await send([{ google_search: {} }]);
-  if (!res.ok) {
-    const msg = res.data?.error?.message || `erreur ${res.status}`;
-    if (res.status === 429) throw new Error(prenom() + ", le quota gratuit Gemini est atteint pour le moment. Réessaie plus tard (le quota se recharge chaque jour) ou choisis un autre modèle dans Réglages.\n\nDétail : " + msg);
-    throw new Error("Gemini a répondu : " + msg);
+  let last = null, noWeb = false;
+  const noWebOrder = [...others, first].slice(0, 2);
+  const attempts = [...models.map((m) => [m, withWeb]), ...noWebOrder.map((m) => [m, null])];
+  for (const [model, tools] of attempts) {
+    onTry && onTry(model, !!tools);
+    let res = await geminiSend(key, model, parts, tools);
+    if (!res.ok && res.status === 400 && tools) res = await geminiSend(key, model, parts, [{ google_search: {} }]);
+    if (res.ok) {
+      if (model !== first) store.set("gemini_model", model); // retient le modèle qui marche
+      noWeb = !tools;
+      const cand = res.data.candidates?.[0];
+      const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+      if (!text) throw new Error("Réponse vide de Gemini (raison : " + (cand?.finishReason || "inconnue") + "). Réessaie.");
+      const sources = (cand?.groundingMetadata?.groundingChunks || [])
+        .map((c) => c.web).filter(Boolean).map((w) => ({ url: w.uri, title: w.title || w.uri }));
+      return { text, sources, model, noWeb };
+    }
+    last = res;
+    if (![429, 404, 403, 500, 503].includes(res.status)) break; // erreur qui ne vient pas du modèle : inutile d'insister
   }
-  const cand = res.data.candidates?.[0];
-  const text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
-  if (!text) throw new Error("Réponse vide de Gemini (raison : " + (cand?.finishReason || "inconnue") + "). Réessaie.");
-  const sources = (cand?.groundingMetadata?.groundingChunks || [])
-    .map((c) => c.web).filter(Boolean)
-    .map((w) => ({ url: w.uri, title: w.title || w.uri }));
-  return { text, sources };
+  const msg = last?.data?.error?.message || `erreur ${last?.status}`;
+  if (last?.status === 429) throw new Error(prenom() + ", le quota gratuit Gemini est épuisé sur tous les modèles pour le moment. Réessaie dans une heure ou demain (il se recharge chaque jour).\n\nDétail : " + msg);
+  throw new Error("Gemini a répondu : " + msg);
 }
 
 const ENGINES = { gemini: callGemini };
@@ -353,10 +369,13 @@ async function generate() {
   $("btn-generate").disabled = true;
   status.textContent = `${prenom()}, je cherche ce que les recruteurs attendent et je réécris ton CV… (30 secondes à 2 minutes)`;
   try {
-    const { text, sources } = await ENGINES.gemini(parts);
+    const { text, sources, noWeb } = await ENGINES.gemini(parts, (model, web) => {
+      status.textContent = `${prenom()}, je ${web ? "cherche ce que les recruteurs attendent et je " : ""}réécris ton CV… (modèle ${model}, 30 secondes à 2 minutes)`;
+    });
     const cv = parseJson(text);
     renderCv(cv);
     renderReport(cv, sources);
+    if (noWeb) $("report").insertAdjacentHTML("afterbegin", `<p class="hint warn">${esc(prenom())}, le quota de recherche web était épuisé : ce CV a été fait sans recherche internet (intitulés non vérifiés en ligne). Relance plus tard pour une version vérifiée.</p>`);
     $("result").hidden = false;
     status.textContent = `C'est prêt, ${prenom()} ! Relis ton CV plus bas avant de le télécharger.`;
     $("result").scrollIntoView({ behavior: "smooth" });
