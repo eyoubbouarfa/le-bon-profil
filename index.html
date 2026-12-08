@@ -14,25 +14,40 @@
 <script src="lib/mammoth.browser.min.js" defer></script>
 </head>
 <body>
+<!-- Page d'accueil -->
+<div id="welcome" class="welcome">
+  <div class="wcard">
+    <div class="wlogo"><img src="icon-192.png" alt=""></div>
+    <h1>Le bon profil</h1>
+    <p class="wsub">Ton CV réel, ajusté pour chaque offre, en quelques minutes.</p>
+
+    <ol class="how">
+      <li><span class="n">1</span><div><b>Fournis ton CV</b><br><span class="hint">Un PDF, un Word, ou des captures d'écran de ton CV.</span></div></li>
+      <li><span class="n">2</span><div><b>Fournis l'annonce</b><br><span class="hint">Un lien web, une capture d'écran de l'offre, ou simplement le titre du poste visé.</span></div></li>
+      <li><span class="n">3</span><div><b>Récupère ton CV ajusté</b><br><span class="hint">L'appli cherche sur internet ce que les recruteurs attendent, réécrit ton CV et te le donne en PDF ou en Word, prêt à déposer.</span></div></li>
+    </ol>
+
+    <div class="wnote">
+      <b>Ce qui ne change jamais :</b> tes entreprises, tes dates, tes diplômes. Rien n'est inventé. Seuls les intitulés, la mise en avant de tes missions et le vocabulaire sont adaptés, pour que tout reste vrai et défendable en entretien.
+    </div>
+    <div class="wnote">
+      <b>La première fois seulement :</b> crée une clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (compte Google, bouton « Create API key »), puis colle-la dans « Réglages IA ».
+    </div>
+
+    <label for="user-name">Ton prénom</label>
+    <input id="user-name" type="text" autocomplete="given-name" placeholder="Ex : Sarah">
+    <button id="btn-enter" type="button" class="primary big">Entrer</button>
+  </div>
+</div>
+
+<div id="app" hidden>
 <header class="top no-print">
-  <h1>Le bon profil</h1>
+  <h1 id="hello">Le bon profil</h1>
   <p>Ton CV réel, réécrit pour le poste visé. Mêmes entreprises, mêmes dates, mêmes faits.</p>
-  <button id="btn-settings" class="ghost" type="button">⚙ Réglages IA</button>
+  <div class="topbtns"><button id="btn-help" class="ghost" type="button">? Aide</button><button id="btn-settings" class="ghost" type="button">⚙ Réglages IA</button></div>
 </header>
 
 <main class="no-print">
-  <!-- Accueil : comment ça marche -->
-  <section id="intro" class="card intro">
-    <h2>Comment ça marche</h2>
-    <ol class="how">
-      <li><span class="n">1</span><div><b>Fournis ton CV</b><br><span class="hint">PDF, Word ou texte collé.</span></div></li>
-      <li><span class="n">2</span><div><b>Fournis l'annonce</b><br><span class="hint">Par lien web, par capture d'écran, ou simplement un titre d'emploi.</span></div></li>
-      <li><span class="n">3</span><div><b>Récupère ton CV ajusté</b><br><span class="hint">Prêt à déposer, en PDF ou en Word.</span></div></li>
-    </ol>
-    <p class="hint">Mêmes entreprises, mêmes dates, mêmes faits : seuls les intitulés et la mise en avant changent, pour que tout reste défendable en entretien.</p>
-    <button id="btn-start" type="button" class="primary">Commencer</button>
-  </section>
-
   <!-- Réglages -->
   <section id="settings" class="card" hidden>
     <h2>Réglages IA (Gemini)</h2>
@@ -120,6 +135,7 @@
 
 <footer class="no-print"><p>Usage privé. Rien n'est stocké en dehors de ton navigateur.</p></footer>
 
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

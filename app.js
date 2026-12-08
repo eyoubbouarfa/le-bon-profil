@@ -420,10 +420,25 @@ document.addEventListener("paste", (e) => {
   if (item) { e.preventDefault(); setTargetImage(item.getAsFile()); }
 });
 $("btn-generate").onclick = generate;
-$("btn-start").onclick = () => {
-  if (!store.get("gemini_key")) { $("settings").hidden = false; $("settings").scrollIntoView({ behavior: "smooth" }); }
-  else $("step1").scrollIntoView({ behavior: "smooth" });
-};
+// ---------- Page d'accueil (prénom) ----------
+// Ce n'est pas un mot de passe : le prénom sert seulement à personnaliser l'appli.
+function enter() {
+  const name = $("user-name").value.trim();
+  if (!name) { $("user-name").focus(); return; }
+  store.set("name", name);
+  showApp();
+}
+function showApp() {
+  $("welcome").hidden = true;
+  $("app").hidden = false;
+  $("hello").textContent = `Bonjour ${store.get("name")}`;
+  if (!store.get("gemini_key")) $("settings").hidden = false;
+  window.scrollTo(0, 0);
+}
+$("btn-enter").onclick = enter;
+$("user-name").addEventListener("keydown", (e) => e.key === "Enter" && enter());
+$("btn-help").onclick = () => { $("app").hidden = true; $("welcome").hidden = false; $("user-name").value = store.get("name"); window.scrollTo(0, 0); };
+if (store.get("name")) showApp();
 $("btn-pdf").onclick = () => window.print();
 $("btn-docx").onclick = exportDocx;
 loadSettings();
