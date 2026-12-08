@@ -41,32 +41,46 @@ function rankModel(id) {
   return score;
 }
 
-async function loadModels() {
+async function fetchModels(key) {
+  const r = await fetch(`${GEMINI_BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data?.error?.message || `erreur ${r.status}`);
+  const ids = (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map((m) => m.name.replace("models/", ""))
+    .filter((id) => /^gemini-/.test(id) && !/(tts|image|embed|live|audio|robotics|computer)/.test(id))
+    .sort((a, b) => rankModel(b) - rankModel(a));
+  if (!ids.length) throw new Error("aucun modèle trouvé");
+  return ids;
+}
+
+// Appelée dès que la clé est collée : vérifie la clé, choisit le modèle et enregistre tout seul.
+async function setupKey() {
   const key = $("gemini-key").value.trim();
-  if (!key) { alert(prenom() + ", colle d'abord ta clé Gemini."); return; }
-  $("btn-load-models").disabled = true;
+  const info = $("key-status");
+  if (!key) { info.textContent = ""; return false; }
+  info.className = "hint"; info.textContent = "Vérification de la clé…";
   try {
-    const r = await fetch(`${GEMINI_BASE}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data?.error?.message || r.status);
-    const ids = (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
-      .map((m) => m.name.replace("models/", ""))
-      .filter((id) => /^gemini-/.test(id) && !/(tts|image|embed|live|audio|robotics|computer)/.test(id))
-      .sort((a, b) => rankModel(b) - rankModel(a));
-    if (!ids.length) throw new Error("aucun modèle trouvé");
-    setModelOptions(ids, store.get("gemini_model") && ids.includes(store.get("gemini_model")) ? store.get("gemini_model") : ids[0]);
+    const ids = await fetchModels(key);
+    const keep = store.get("gemini_model");
+    const chosen = keep && ids.includes(keep) ? keep : ids[0];
+    setModelOptions(ids, chosen);
+    store.set("gemini_key", key);
+    store.set("gemini_model", chosen);
+    info.className = "hint ok"; info.textContent = `✔ Clé valide, c'est enregistré ${prenom()}. Tu peux fermer les réglages.`;
+    return true;
   } catch (e) {
-    alert("Impossible de lister les modèles : " + e.message + "\nVérifie la clé.");
-  } finally {
-    $("btn-load-models").disabled = false;
+    info.className = "hint warn"; info.textContent = "Clé refusée par Google : " + e.message + ". Vérifie que tu as copié toute la clé.";
+    return false;
   }
 }
 
-function saveSettings() {
-  store.set("gemini_key", $("gemini-key").value.trim());
-  store.set("gemini_model", $("gemini-model").value);
-  $("settings").hidden = true;
+async function loadModels() { await setupKey(); }
+
+async function saveSettings() {
+  const ok = await setupKey();
+  if (ok && $("gemini-model").value) store.set("gemini_model", $("gemini-model").value);
+  if (ok) $("settings").hidden = true;
 }
 
 // ---------- Lecture des fichiers ----------
@@ -221,6 +235,11 @@ function buildRequest() {
 
 // ---------- Moteur Gemini ----------
 async function callGemini(parts) {
+  if ((!store.get("gemini_key") && $("gemini-key").value.trim()) || (store.get("gemini_key") && !store.get("gemini_model"))) {
+    if (!store.get("gemini_key")) $("gemini-key").value = $("gemini-key").value.trim();
+    else $("gemini-key").value = store.get("gemini_key");
+    await setupKey();
+  }
   const key = store.get("gemini_key");
   const model = store.get("gemini_model");
   if (!key || !model) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA », colle ta clé, charge les modèles et enregistre.`);
@@ -412,8 +431,10 @@ async function exportDocx() {
 
 // ---------- Branchements ----------
 $("btn-settings").onclick = () => ($("settings").hidden = !$("settings").hidden);
-$("btn-load-models").onclick = loadModels;
 $("btn-save-settings").onclick = saveSettings;
+$("gemini-key").addEventListener("change", setupKey);
+$("gemini-key").addEventListener("paste", () => setTimeout(setupKey, 50));
+$("gemini-model").addEventListener("change", () => store.set("gemini_model", $("gemini-model").value));
 $("cv-file").onchange = onCvFile;
 $("target-image").onchange = (e) => e.target.files[0] && setTargetImage(e.target.files[0]);
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => selectTab(t.dataset.tab)));

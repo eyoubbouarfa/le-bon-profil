@@ -90,3 +90,4 @@ button.big { width:100%; margin-top:10px; font-size:1.05rem; padding:12px; }
   .cv { border:none; margin:0; padding:0; max-width:none; }
 }
 [hidden] { display:none !important; }
+.hint.ok { color:var(--ok); font-weight:600; }

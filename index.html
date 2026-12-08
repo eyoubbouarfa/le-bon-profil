@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Le bon profil</title>
-<link rel="stylesheet" href="style.css?v=20261208b">
+<link rel="stylesheet" href="style.css?v=20261208c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -46,17 +46,18 @@
     <p class="hint"><span class="nm"></span>, cette étape ne se fait qu'une fois.</p>
     <div id="gemini-box">
       <label>Clé API Gemini
-        <input id="gemini-key" type="password" autocomplete="off" placeholder="AIza...">
+        <input id="gemini-key" type="password" autocomplete="off" placeholder="Colle ta clé ici (commence par AIza)">
       </label>
-      <label>Modèle Gemini
-        <select id="gemini-model"><option value="">Charge la liste avec ta clé</option></select>
-      </label>
-      <button id="btn-load-models" type="button" class="ghost">Charger les modèles disponibles</button>
+      <p id="key-status" class="hint"></p>
+      <details><summary>Modèle (choisi automatiquement)</summary><label>Modèle Gemini
+        <select id="gemini-model"><option value="">Se remplit quand la clé est collée</option></select>
+      </label></details>
+      
       <p class="hint">Clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. En offre gratuite, Google peut réutiliser ce que tu envoies (donc ton CV) pour améliorer ses modèles. Quota limité par jour.</p>
     </div>
 
     <p class="hint">La clé reste dans ce navigateur (stockage local). Elle n'est envoyée qu'à Google. Aucun CV n'est enregistré.</p>
-    <button id="btn-save-settings" type="button">Enregistrer</button>
+    <button id="btn-save-settings" type="button" class="primary">Enregistrer</button>
   </section>
 
   <!-- Étape 1 : CV -->
@@ -129,6 +130,6 @@
 <footer class="no-print"><p>Usage privé. Rien n'est stocké en dehors de ton navigateur.</p></footer>
 
 </div>
-<script type="module" src="app.js?v=20261208b"></script>
+<script type="module" src="app.js?v=20261208c"></script>
 </body>
 </html>
