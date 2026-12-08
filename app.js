@@ -490,7 +490,8 @@ function showApp() {
 $("btn-enter").onclick = enter;
 $("user-name").addEventListener("keydown", (e) => e.key === "Enter" && enter());
 $("btn-help").onclick = () => { $("app").hidden = true; $("welcome").hidden = false; $("user-name").value = store.get("name"); window.scrollTo(0, 0); };
-if (store.get("name")) showApp();
+// La page d'accueil s'affiche à chaque ouverture ; le prénom est déjà rempli si on le connaît.
+if (store.get("name")) $("user-name").value = store.get("name");
 $("btn-pdf").onclick = () => window.print();
 $("btn-docx").onclick = exportDocx;
 loadSettings();
