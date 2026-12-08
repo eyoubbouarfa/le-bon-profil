@@ -256,7 +256,10 @@ async function callGemini(parts, onTry) {
   if (!key || !first) throw new Error(`${prenom()}, il manque ta clé Gemini : ouvre « Réglages IA » et colle ta clé.`);
 
   // Modèles à essayer : celui choisi, puis les autres « flash » (les plus sûrs en gratuit d'abord).
-  const all = [...$("gemini-model").options].map((o) => o.value).filter(Boolean);
+  let all = [...$("gemini-model").options].map((o) => o.value).filter(Boolean);
+  if (all.length < 2) {
+    try { all = await fetchModels(key); setModelOptions(all, first); } catch { /* on garde ce qu'on a */ }
+  }
   const freeFirst = (id) => (/2\.5-flash-lite/.test(id) ? 0 : /2\.5-flash/.test(id) ? 1 : /flash-lite/.test(id) ? 2 : /flash/.test(id) ? 3 : 9);
   const others = all.filter((m) => m !== first && /flash/.test(m) && !/preview|exp/.test(m)).sort((x, y) => freeFirst(x) - freeFirst(y));
   const models = [first, ...others].slice(0, 5);
@@ -269,6 +272,10 @@ async function callGemini(parts, onTry) {
     onTry && onTry(model, !!tools);
     let res = await geminiSend(key, model, parts, tools);
     if (!res.ok && res.status === 400 && tools) res = await geminiSend(key, model, parts, [{ google_search: {} }]);
+    if (!res.ok && [500, 503].includes(res.status)) { // surcharge passagère : on patiente 3 s et on réessaie une fois
+      await new Promise((r) => setTimeout(r, 3000));
+      res = await geminiSend(key, model, parts, tools);
+    }
     if (res.ok) {
       if (model !== first) store.set("gemini_model", model); // retient le modèle qui marche
       noWeb = !tools;
@@ -284,6 +291,7 @@ async function callGemini(parts, onTry) {
   }
   const msg = last?.data?.error?.message || `erreur ${last?.status}`;
   if (last?.status === 429) throw new Error(prenom() + ", le quota gratuit Gemini est épuisé sur tous les modèles pour le moment. Réessaie dans une heure ou demain (il se recharge chaque jour).\n\nDétail : " + msg);
+  if ([500, 503].includes(last?.status)) throw new Error(prenom() + ", les serveurs gratuits de Google sont surchargés en ce moment. Réessaie dans quelques minutes.\n\nDétail : " + msg);
   throw new Error("Gemini a répondu : " + msg);
 }
 
