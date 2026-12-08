@@ -426,7 +426,7 @@ $("btn-generate").onclick = generate;
 // Ce n'est pas un mot de passe : le prénom sert seulement à personnaliser l'appli.
 function enter() {
   const name = $("user-name").value.trim();
-  if (!name) { $("user-name").focus(); return; }
+  if (!name) { $("enter-msg").textContent = "Écris ton prénom pour entrer."; $("user-name").focus(); return; }
   store.set("name", name);
   fillNames();
   showApp();
